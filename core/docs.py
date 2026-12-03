@@ -92,7 +92,8 @@ HAFIZH_UPLOADS_PER_HOUR = 60     # per HP dan per alamat IP
 # 2 = font pengganti Office (deploy/fontconfig, 3 Des 2026): teks PowerPoint tidak lagi melebar & bertumpuk.
 # 3 = Franklin Pengganti dirampingkan 3%: kata di kotak teks sempit tidak lagi terpotong ke baris baru.
 # 4 = 21 font Office dibuatkan pengganti (deploy/fonts/pengganti.py) + 59 font Google asli + Selawik.
-RENDER_VERSION = 4
+# 5 = + Book Antiqua, Palatino, Bookman, Century Gothic/Schoolbook, Verdana (TeX Gyre/DejaVu disesuaikan).
+RENDER_VERSION = 5
 OFFICE_KINDS = ("word", "sheet", "slides")
 
 # ---------- Pemeriksa font dokumen ----------

@@ -15,7 +15,7 @@ disimpan di pengganti.json (lebar per huruf, seperti berkas AFM), jadi `buat` bi
 
 Pakai (fonttools wajib: pip install fonttools):
   python pengganti.py ukur              # di Mac dengan Microsoft Office: isi angka di pengganti.json
-  python pengganti.py buat <folder>     # buat semua .ttf + 28-office-pengganti-otomatis.conf
+  python pengganti.py buat <folder>     # buat semua .ttf + 31-office-pengganti-otomatis.conf
   python pengganti.py asli <folder>     # font Google populer (nama asli) + Selawik (= ukuran Segoe UI)
 Lalu di STB: salin .ttf ke /usr/local/share/fonts/office-pengganti/, .conf ke /etc/fonts/conf.d/,
 `fc-cache -f`, dan naikkan RENDER_VERSION di core/docs.py agar dokumen lama dikonversi ulang.
@@ -66,20 +66,69 @@ STYLE_INFO = {  # gaya -> (subfamily, berat, miring)
 
 # ---------- Unduh & siapkan font dasar ----------
 def fetch(path: str) -> str:
+    """'ofl/x/X.ttf' (google/fonts), 'https://...' (berkas langsung) atau 'zip:https://...!anggota/di/zip'."""
     os.makedirs(CACHE, exist_ok=True)
-    local = os.path.join(CACHE, path.replace("/", "_"))
+    if path.startswith("zip:"):
+        url, _, member = path[4:].partition("!")
+        archive = fetch(url)
+        local = os.path.join(CACHE, "zip_" + member.replace("/", "_"))
+        if not os.path.exists(local):
+            import zipfile
+            with zipfile.ZipFile(archive) as z, open(local, "wb") as fp:
+                fp.write(z.read(member))
+        return local
+    safe = path.split("://", 1)[-1].replace("/", "_")
+    local = os.path.join(CACHE, safe)
     if not os.path.exists(local):
-        url = GOOGLE + path.replace("[", "%5B").replace("]", "%5D")
+        url = path if path.startswith("http") else GOOGLE + path.replace("[", "%5B").replace("]", "%5D")
         tmp = local + ".part"
         urllib.request.urlretrieve(url, tmp)
         os.replace(tmp, local)
     return local
 
 
+def otf_to_ttf(f: TTFont) -> TTFont:
+    """Font OpenType-CFF (mis. TeX Gyre) -> TrueType (glyf), supaya bisa diskala seperti font lain."""
+    import io
+    from fontTools.pens.cu2quPen import Cu2QuPen
+    from fontTools.pens.ttGlyphPen import TTGlyphPen
+    from fontTools.ttLib import newTable
+    order = f.getGlyphOrder()
+    gs = f.getGlyphSet()
+    glyphs = {}
+    for name in order:
+        pen = TTGlyphPen(gs)
+        gs[name].draw(Cu2QuPen(pen, 1.0, reverse_direction=True))
+        glyphs[name] = pen.glyph()
+    f["loca"] = newTable("loca")
+    f["glyf"] = glyf = newTable("glyf")
+    glyf.glyphOrder = order
+    glyf.glyphs = glyphs
+    del f["CFF "]
+    for tag in ("VORG",):
+        if tag in f:
+            del f[tag]
+    maxp = f["maxp"] = newTable("maxp")
+    maxp.tableVersion = 0x00010000
+    for attr in ("maxZones", "maxTwilightPoints", "maxStorage", "maxFunctionDefs", "maxInstructionDefs",
+                 "maxStackElements", "maxSizeOfInstructions", "maxComponentElements"):
+        setattr(maxp, attr, 1 if attr == "maxZones" else 0)
+    post = f["post"]
+    post.formatType, post.extraNames, post.mapping, post.glyphOrder = 2.0, [], {}, order
+    f["head"].glyphDataFormat = 0
+    f.sfntVersion = "\000\001\000\000"
+    buf = io.BytesIO()
+    f.save(buf)
+    buf.seek(0)
+    return TTFont(buf)
+
+
 def load_base(spec: str) -> TTFont:
     """'ofl/x/X[wght].ttf@700' -> TTFont statis (font variabel dijadikan satu ketebalan)."""
-    path, _, weight = spec.partition("@")
+    path, _, weight = spec.rpartition("@") if spec.rsplit("@", 1)[-1].isdigit() else (spec, "", "")
     f = TTFont(fetch(path))
+    if "CFF " in f:
+        f = otf_to_ttf(f)
     if "fvar" in f:
         axes = {a.axisTag: a.defaultValue for a in f["fvar"].axes}
         if weight:
@@ -299,10 +348,16 @@ def buat(out_dir: str):
         lines.append(f'  <alias binding="same"><family>{escape(alias)}</family>'
                      f'<accept><family>{escape(family)}</family></accept></alias>')
     lines.append("</fontconfig>")
-    with open(os.path.join(out_dir, "28-office-pengganti-otomatis.conf"), "w") as fp:
+    with open(os.path.join(out_dir, "31-office-pengganti-otomatis.conf"), "w") as fp:
         fp.write("\n".join(lines) + "\n")
-    # Lisensi OFL tiap font dasar ikut disertakan (syarat OFL)
-    for folder in sorted({os.path.dirname(b.partition("@")[0]) for it in spec["fonts"] for b in it["styles"].values()}):
+    # Lisensi tiap font dasar ikut disertakan (syarat OFL/GUST/Bitstream Vera)
+    for it in spec["fonts"]:
+        if it.get("license"):
+            with open(fetch(it["license"]), "rb") as src, \
+                    open(os.path.join(out_dir, "LISENSI-" + it["family"].replace(" ", "") + ".txt"), "wb") as dst:
+                dst.write(src.read())
+    for folder in sorted({os.path.dirname(b.partition("@")[0]) for it in spec["fonts"] for b in it["styles"].values()
+                          if not b.startswith(("http", "zip:"))}):
         try:
             lic = fetch(folder + "/OFL.txt")
             with open(lic, "rb") as src, open(os.path.join(out_dir, "LISENSI-" + folder.split("/")[-1] + ".txt"), "wb") as dst:
