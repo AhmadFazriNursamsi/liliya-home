@@ -1952,11 +1952,25 @@ const BudiHome = (() => {
 
         form.addEventListener('submit', e => { e.preventDefault(); start(input.value, hdBox.checked); });
         document.getElementById('btn-unduh-refresh').addEventListener('click', load);
-        // Editor video offline: hanya ada di aplikasi Android Liliya (diproses di HP, tidak diunggah)
+        // Editor video offline: hanya di aplikasi Android Liliya (diproses di HP, tidak diunggah).
+        // APK lama (tanpa editor) diberi tahu untuk memperbarui, browser biasa tidak menampilkan kartu.
+        const editCard = document.getElementById('edit-card');
         const editBtn = document.getElementById('btn-video-editor');
-        if (editBtn && window.BudiAndroid && BudiAndroid.openVideoEditor) {
-            editBtn.hidden = false;
-            editBtn.addEventListener('click', () => BudiAndroid.openVideoEditor());
+        if (editCard && window.BudiAndroid) {
+            editCard.hidden = false;
+            if (BudiAndroid.openVideoEditorPick || BudiAndroid.openVideoEditor) {
+                editBtn.addEventListener('click', () => {
+                    if (BudiAndroid.openVideoEditorPick) BudiAndroid.openVideoEditorPick();
+                    else BudiAndroid.openVideoEditor();
+                });
+            } else {
+                editCard.classList.add('old');
+                document.getElementById('edit-card-sub').textContent = 'Perbarui aplikasi Liliya (v1.0.27 atau lebih baru) untuk memakai editor video.';
+                editBtn.innerHTML = '<i class="fa-solid fa-download"></i> Perbarui';
+                editBtn.addEventListener('click', () => {
+                    location.href = 'https://github.com/AhmadFazriNursamsi/liliya-home/releases/latest';
+                });
+            }
         }
         if (navigator.clipboard && navigator.clipboard.readText) {
             pasteBtn.hidden = false;

@@ -764,6 +764,13 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> startActivity(new Intent(MainActivity.this, VideoEditorActivity.class)));
         }
 
+        /** Buka editor video dan langsung tampilkan pemilih Galeri (kartu "Edit video dari Galeri"). */
+        @JavascriptInterface
+        public void openVideoEditorPick() {
+            runOnUiThread(() -> startActivity(new Intent(MainActivity.this, VideoEditorActivity.class)
+                    .putExtra(VideoEditorActivity.EXTRA_PICK, true)));
+        }
+
         @JavascriptInterface
         public void startSpeech() { runOnUiThread(MainActivity.this::startSpeech); }
 

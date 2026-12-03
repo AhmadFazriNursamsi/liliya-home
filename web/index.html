@@ -16,7 +16,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="/static/css/liliya.css?v=20261121_r1">
-    <link rel="stylesheet" href="/static/css/home.css?v=20261121_z1">
+    <link rel="stylesheet" href="/static/css/home.css?v=20261203_v2">
 </head>
 <body class="state-idle">
     <div class="app-container" data-tab="assistant">
@@ -181,7 +181,6 @@
                     <div class="sub" id="unduh-summary">Video TikTok tanpa watermark, YouTube, Instagram &amp; lainnya</div>
                 </div>
                 <div class="pill-row">
-                    <button class="pill-btn primary" id="btn-video-editor" hidden><i class="fa-solid fa-film"></i> Edit Video</button>
                     <button class="pill-btn icon" id="btn-unduh-refresh" title="Muat ulang" aria-label="Muat ulang"><i class="fa-solid fa-rotate"></i></button>
                 </div>
             </div>
@@ -196,6 +195,15 @@
                     <button type="submit" class="pill-btn primary" id="btn-unduh-go"><i class="fa-solid fa-download"></i> Unduh</button>
                 </div>
             </form>
+            <!-- Editor video offline (APK Liliya >= v1.0.27): pilih video dari Galeri lalu sunting di HP -->
+            <div class="edit-card" id="edit-card" hidden>
+                <div class="edit-ico"><i class="fa-solid fa-scissors"></i></div>
+                <div class="edit-txt">
+                    <strong>Edit video dari Galeri</strong>
+                    <span id="edit-card-sub">Potong, gabung, teks &amp; musik. Diproses di HP, tanpa internet.</span>
+                </div>
+                <button class="pill-btn primary" id="btn-video-editor"><i class="fa-solid fa-photo-film"></i> Pilih video</button>
+            </div>
             <div class="rt-note unduh-tip"><i class="fa-brands fa-tiktok"></i> Di HP: buka video di TikTok → <b>Bagikan</b> → <b>Lainnya</b> → pilih <b>Liliya</b>. Video langsung tersimpan tanpa watermark.</div>
             <div class="rt-list" id="unduh-list"><div class="modal-loading"><i class="fa-solid fa-spinner fa-spin"></i> Memuat...</div></div>
         </section>
@@ -237,7 +245,7 @@
         <button class="tab-btn" data-tab="radio"><i class="fa-solid fa-radio"></i><span>Radio</span></button>
     </nav>
 
-    <script src="/static/js/home.js?v=20261203_v1"></script>
+    <script src="/static/js/home.js?v=20261203_v2"></script>
     <script src="/static/js/tv-nav.js?v=20261030_v2"></script>
     <script>
 // =========================================================

@@ -100,6 +100,8 @@ import java.util.concurrent.Executors;
 @OptIn(markerClass = UnstableApi.class)
 public class VideoEditorActivity extends Activity {
 
+    /** Langsung buka pemilih Galeri saat editor dibuka (dari kartu di dashboard). */
+    static final String EXTRA_PICK = "id.laravelia.budi.PICK";
     private static final int REQ_CLIPS = 11, REQ_MUSIC = 12, REQ_WRITE = 13;
     private static final long IMAGE_DEFAULT_MS = 3000;
     private static final int BG = Color.parseColor("#111318"), PANEL = Color.parseColor("#1B1E26"),
@@ -182,6 +184,7 @@ public class VideoEditorActivity extends Activity {
         receiveShared(getIntent());
         renderTab();
         refreshPreview();
+        if (savedInstanceState == null && clips.isEmpty() && getIntent().getBooleanExtra(EXTRA_PICK, false)) pickClips();
     }
 
     @Override
