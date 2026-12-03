@@ -88,6 +88,10 @@ MIME_EXT = {
 ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,40}$")
 DEVICE_RE = re.compile(r"^[A-Za-z0-9_-]{32,128}$")
 HAFIZH_UPLOADS_PER_HOUR = 60     # per HP dan per alamat IP
+# Naikkan bila font/konversi di STB berubah: dokumen Office lama otomatis dikonversi ulang saat layanan mulai.
+# 2 = font pengganti Office (deploy/fontconfig, 3 Des 2026): teks PowerPoint tidak lagi melebar & bertumpuk.
+RENDER_VERSION = 2
+OFFICE_KINDS = ("word", "sheet", "slides")
 
 
 def _kind(ext: str) -> str:
@@ -246,10 +250,19 @@ class DocsManager:
     async def _on_startup(self, app):
         if self._lock is None:
             self._lock = asyncio.Lock()
-        # Konversi yang terputus karena layanan dimulai ulang: lanjutkan
+        # Konversi yang terputus karena layanan dimulai ulang: lanjutkan.
+        # Hasil konversi versi lama (mis. sebelum font pengganti dipasang): konversi ulang.
+        redo = 0
         for meta in self._all_meta():
+            if (meta.get("status") == "ready" and meta.get("kind") in OFFICE_KINDS
+                    and meta.get("render", 1) < RENDER_VERSION):
+                meta.update(status="converting", error=None)
+                self._save(meta)
+                redo += 1
             if meta.get("status") == "converting":
                 self._schedule(meta["id"])
+        if redo:
+            print(f"[Docs] 🔁 {redo} dokumen {self.brand} dikonversi ulang (font baru)")
         asyncio.get_running_loop().create_task(self._cleanup_loop())
 
     # ---------- Penyimpanan ----------
@@ -677,7 +690,7 @@ class DocsManager:
                 return
             meta["convert_seconds"] = round(time.time() - started, 1)
             if ok:
-                meta.update(status="ready", error=None)
+                meta.update(status="ready", error=None, render=RENDER_VERSION)
                 print(f"[Docs] ✅ {meta['name']} siap ({meta['convert_seconds']} dtk)")
             else:
                 meta.update(status="error", error=err)
