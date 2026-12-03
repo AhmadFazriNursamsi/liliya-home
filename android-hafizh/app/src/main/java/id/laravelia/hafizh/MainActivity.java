@@ -383,6 +383,7 @@ public class MainActivity extends Activity {
             Intent i = new Intent(this, DocumentActivity.class);
             i.putExtra(DocumentActivity.EXTRA_DOC_ID, id);
             i.putExtra(DocumentActivity.EXTRA_DOC_NAME, name);
+            i.putExtra(DocumentActivity.EXTRA_FROM_HOME, true);
             startActivity(i);
         });
         row.setOnLongClickListener(v -> {
@@ -577,6 +578,7 @@ public class MainActivity extends Activity {
         view.setAction(Intent.ACTION_VIEW);
         view.setDataAndType(uri, getContentResolver().getType(uri));
         view.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        view.putExtra(DocumentActivity.EXTRA_FROM_HOME, true);
         startActivity(view);
     }
 

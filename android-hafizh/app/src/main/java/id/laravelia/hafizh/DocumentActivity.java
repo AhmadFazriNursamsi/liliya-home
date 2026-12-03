@@ -50,13 +50,14 @@ import java.util.Set;
  * Menerima dokumen dari aplikasi lain (WhatsApp: "Buka dengan" / "Bagikan" → Hafizh) atau dari tombol
  * "Buka file" di layar utama, mengunggahnya ke server Liliya di STB, lalu menampilkannya lewat penampil
  * /hafizh/docs/{id} (LibreOffice + pdf.js) tanpa iklan, tanpa login (lihat Access). Dokumen yang sudah ada di riwayat dibuka langsung lewat
- * EXTRA_DOC_ID tanpa diunggah ulang. Tombol kembali menutup layar ini.
+ * EXTRA_DOC_ID tanpa diunggah ulang. Saat ditutup atau tombol kembali ditekan, layar ini menuju beranda lebih dulu bila dibuka dari aplikasi luar.
  */
 public class DocumentActivity extends Activity {
 
     /** Id dokumen di server (dari riwayat layar utama): langsung buka penampil tanpa unggah. */
     static final String EXTRA_DOC_ID = "id.laravelia.hafizh.DOC_ID";
     static final String EXTRA_DOC_NAME = "id.laravelia.hafizh.DOC_NAME";
+    static final String EXTRA_FROM_HOME = "id.laravelia.hafizh.FROM_HOME";
 
     private static final long MAX_BYTES = 50L * 1024 * 1024;   // sama dengan batas server (docs.max_upload_mb)
 
@@ -79,10 +80,12 @@ public class DocumentActivity extends Activity {
     private String base;
     private volatile boolean cancelled;
     private boolean viewerShown;
+    private boolean fromHome;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        fromHome = getIntent() != null && getIntent().getBooleanExtra(EXTRA_FROM_HOME, false);
         root = new FrameLayout(this);
         root.setBackgroundColor(Color.parseColor("#F3F6FB"));
         root.setFitsSystemWindows(true);
@@ -299,7 +302,7 @@ public class DocumentActivity extends Activity {
         row.addView(primaryBtn);
         box.addView(row);
 
-        secondaryBtn.setOnClickListener(v -> { cancelled = true; finish(); });
+        secondaryBtn.setOnClickListener(v -> closeToHome());
         primaryBtn.setOnClickListener(v -> start(true));
 
         FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(Math.min(dp(380), getResources().getDisplayMetrics().widthPixels - dp(40)),
@@ -442,7 +445,17 @@ public class DocumentActivity extends Activity {
 
     private class Bridge {
         @JavascriptInterface
-        public void close() { runOnUiThread(DocumentActivity.this::finish); }
+        public void close() { runOnUiThread(DocumentActivity.this::closeToHome); }
+    }
+
+    private void closeToHome() {
+        cancelled = true;
+        if (!fromHome) {
+            Intent home = new Intent(this, MainActivity.class);
+            home.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            startActivity(home);
+        }
+        finish();
     }
 
     private String appVersion() {
@@ -467,8 +480,7 @@ public class DocumentActivity extends Activity {
             // Belum masuk penampil, atau sedang membuka file dari dalam arsip: kembali ke daftar isi
             webView.goBack();
         } else {
-            cancelled = true;
-            super.onBackPressed();
+            closeToHome();
         }
     }
 
