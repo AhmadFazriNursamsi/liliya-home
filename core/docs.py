@@ -91,8 +91,54 @@ HAFIZH_UPLOADS_PER_HOUR = 60     # per HP dan per alamat IP
 # Naikkan bila font/konversi di STB berubah: dokumen Office lama otomatis dikonversi ulang saat layanan mulai.
 # 2 = font pengganti Office (deploy/fontconfig, 3 Des 2026): teks PowerPoint tidak lagi melebar & bertumpuk.
 # 3 = Franklin Pengganti dirampingkan 3%: kata di kotak teks sempit tidak lagi terpotong ke baris baru.
-RENDER_VERSION = 3
+# 4 = 21 font Office dibuatkan pengganti (deploy/fonts/pengganti.py) + 59 font Google asli + Selawik.
+RENDER_VERSION = 4
 OFFICE_KINDS = ("word", "sheet", "slides")
+
+# ---------- Pemeriksa font dokumen ----------
+# Font yang dipakai dokumen tetapi tidak punya pengganti di STB jatuh ke font cadangan ("Pengganti Umum"),
+# sehingga tampilan bisa bergeser. Namanya (hanya nama font, bukan isi/nama dokumen) dicatat di
+# data/docs-font-hilang.json agar bisa dibuatkan pengganti (deploy/fonts/pengganti.py).
+FONT_FALLBACKS = {"pengganti umum", "liberation sans", "liberation serif", "dejavu sans", "dejavu serif"}
+FONT_OK = {"arial", "times new roman", "liberation sans", "liberation serif", "helvetica", "times",
+           "dejavu sans", "dejavu serif", "sans-serif", "serif", "monospace"}
+FONT_SKIP = {"wingdings", "wingdings 2", "wingdings 3", "symbol", "webdings", "marlett", "opensymbol",
+             "ms mincho", "ms gothic", "ms pgothic", "ms pmincho", "simsun", "mingliu", "pmingliu", "batang",
+             "gulim", "malgun gothic", "yu gothic", "meiryo", "microsoft yahei", "microsoft jhenghei"}
+# Hanya font huruf Latin yang benar-benar dipakai teks: <a:latin> (PowerPoint/Excel), w:ascii/w:hAnsi (Word),
+# <name val> (gaya Excel), svg:font-family (OpenDocument). Font per-aksara di tema (Thai, Arab, ...) diabaikan.
+FONT_ATTR_RE = re.compile(r'(?:<a:latin typeface|w:ascii|w:hAnsi|svg:font-family)="([^"]{1,64})"'
+                          r'|<(?:x:)?name val="([^"]{1,64})"')
+FONT_MEMBER_RE = re.compile(r"^(ppt/(slides|slideLayouts|slideMasters|theme|notesSlides)/|word/(document|styles|"
+                            r"theme/|fontTable|header|footer)|xl/(styles|theme/|sharedStrings|drawings/)|content\.xml|"
+                            r"styles\.xml)")
+FONT_MEMBER_MAX = 30 * 1024 * 1024
+
+
+def _fc_escape(name: str) -> str:
+    return "".join("\\" + c if c in "\\-:," else c for c in name)
+
+
+def _document_fonts(path: str) -> tuple:
+    """(nama font yang dipakai, ada font tertanam?) dari dokumen Office/OpenDocument berformat ZIP."""
+    import zipfile
+    fonts, embedded = set(), False
+    try:
+        with zipfile.ZipFile(path) as z:
+            for info in z.infolist():
+                n = info.filename
+                if n.startswith(("ppt/fonts/", "word/fonts/")) or n.startswith("Fonts/"):
+                    embedded = True
+                if not FONT_MEMBER_RE.match(n) or not n.endswith(".xml") or info.file_size > FONT_MEMBER_MAX:
+                    continue
+                text = z.read(n).decode("utf-8", errors="replace")
+                for a, b in FONT_ATTR_RE.findall(text):
+                    name = (a or b).strip().strip("'")
+                    if name and not name.startswith("+") and name.isascii():
+                        fonts.add(name)
+    except (zipfile.BadZipFile, OSError, RuntimeError):
+        pass
+    return fonts, embedded
 
 
 def _kind(ext: str) -> str:
@@ -693,10 +739,57 @@ class DocsManager:
             if ok:
                 meta.update(status="ready", error=None, render=RENDER_VERSION)
                 print(f"[Docs] ✅ {meta['name']} siap ({meta['convert_seconds']} dtk)")
+                try:
+                    await asyncio.get_running_loop().run_in_executor(None, self._check_fonts, meta)
+                except Exception as e:
+                    print(f"[Docs Warning] Pemeriksaan font gagal: {e}")
             else:
                 meta.update(status="error", error=err)
                 print(f"[Docs] ❌ {meta['name']} gagal: {err}")
             self._save(meta)
+
+    def _check_fonts(self, meta: dict):
+        """Catat font dokumen yang belum punya pengganti di STB (nama font saja)."""
+        src = os.path.join(self._dir(meta["id"]), f"source.{meta['ext']}")
+        fonts, embedded = _document_fonts(src)
+        cache = getattr(self, "_fc_cache", None)
+        if cache is None:
+            cache = self._fc_cache = {}
+        missing = []
+        for font in sorted(fonts):
+            low = font.lower()
+            if low in FONT_OK or low in FONT_SKIP:
+                continue
+            if low not in cache:
+                try:
+                    out = subprocess.run(["fc-match", "-f", "%{family[0]}", _fc_escape(font)],
+                                         capture_output=True, text=True, timeout=10).stdout.strip()
+                except (OSError, subprocess.TimeoutExpired):
+                    out = ""
+                cache[low] = out.lower() in FONT_FALLBACKS if out else False
+            if cache[low]:
+                missing.append(font)
+        if not missing and not embedded:
+            return
+        if missing:
+            print(f"[Docs] 🔤 Font belum ada penggantinya (pakai cadangan): {', '.join(missing)}")
+        if embedded:
+            print("[Docs] 🔤 Dokumen membawa font tertanam (belum dipakai LibreOffice)")
+        path = os.path.join(os.path.dirname(self.root), "docs-font-hilang.json")
+        try:
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            data = {}
+        now = int(time.time())
+        for font in missing + (["(font tertanam)"] if embedded else []):
+            row = data.setdefault(font, {"jumlah": 0})
+            row["jumlah"] += 1
+            row["terakhir"] = now
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=1, sort_keys=True)
+        os.replace(tmp, path)
 
     def _run_soffice(self, meta: dict):
         folder = self._dir(meta["id"])

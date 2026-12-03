@@ -1,0 +1,399 @@
+"""Font pengganti Office untuk konversi dokumen (LibreOffice) di STB.
+
+Masalah: font Microsoft (Calibri Light, Tahoma, Franklin Gothic, ...) tidak boleh dipasang di server.
+Bila diganti font lain yang lebih lebar, teks PowerPoint melebar, pecah baris, dan bertumpuk.
+
+Cara kerja, untuk tiap font di pengganti.json:
+  * pilih font gratis (OFL/Apache, dari github.com/google/fonts) yang bentuknya mirip;
+  * skala bentuk huruf secara rata-rata, lalu samakan jarak maju (advance) TIAP huruf dengan font asli
+    dikali `advance_factor` (98,5%: cadangan untuk kerning). Jadi teks apa pun selalu sedikit lebih sempit
+    dari aslinya dan pemenggalan baris sama dengan PowerPoint (cara font "metric-compatible");
+  * salin metrik vertikal (tinggi baris) font asli, supaya jumlah baris & jarak antarbaris sama;
+  * beri nama keluarga baru "<...> Pengganti" (syarat OFL untuk versi yang diubah).
+Font Microsoft hanya dipakai untuk MENGUKUR di Mac (tidak pernah disalin): hasil ukurnya (angka saja)
+disimpan di pengganti.json (lebar per huruf, seperti berkas AFM), jadi `buat` bisa dijalankan di mana saja.
+
+Pakai (fonttools wajib: pip install fonttools):
+  python pengganti.py ukur              # di Mac dengan Microsoft Office: isi angka di pengganti.json
+  python pengganti.py buat <folder>     # buat semua .ttf + 28-office-pengganti-otomatis.conf
+  python pengganti.py asli <folder>     # font Google populer (nama asli) + Selawik (= ukuran Segoe UI)
+Lalu di STB: salin .ttf ke /usr/local/share/fonts/office-pengganti/, .conf ke /etc/fonts/conf.d/,
+`fc-cache -f`, dan naikkan RENDER_VERSION di core/docs.py agar dokumen lama dikonversi ulang.
+"""
+import json
+import os
+import sys
+import urllib.request
+from xml.sax.saxutils import escape
+
+from fontTools.ttLib import TTFont
+from fontTools.ttLib.tables import ttProgram
+from fontTools.varLib import instancer
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SPEC = os.path.join(HERE, "pengganti.json")
+GOOGLE = "https://raw.githubusercontent.com/google/fonts/main/"
+REF_DIRS = {
+    "PP": "/Applications/Microsoft PowerPoint.app/Contents/Resources/Fonts/",
+    "SUP": "/System/Library/Fonts/Supplemental/",
+}
+CACHE = os.path.join(os.path.expanduser("~"), ".cache", "office-pengganti")
+# Teks uji: kalimat dokumen kantor berbahasa Indonesia + angka & tanda baca
+CORPUS = ("Koperasi SAJADAH mengelola perdagangan, kemitraan, jaringan usaha dan keuangan secara modern, "
+          "efisien, dan transparan demi pertumbuhan usaha dan kesejahteraan anggota. LAPORAN KEUANGAN TAHUN 2026: "
+          "Rp12.500.000 (naik 15%) - Rencana Kerja & Anggaran, BAB I PENDAHULUAN, Latar Belakang, Visi dan Misi; "
+          "Tujuan: meningkatkan kualitas pelayanan kepada masyarakat. The quick brown fox jumps over the lazy dog.")
+# Huruf yang lebarnya disamakan: Latin (termasuk beraksen), tanda baca umum, simbol mata uang
+ADVANCE_RANGES = ((0x20, 0x24F), (0x2000, 0x206F), (0x20A0, 0x20BF), (0x2100, 0x2122))
+
+
+def ref_advances(ref: TTFont) -> dict:
+    """Lebar maju tiap huruf font asli, dalam satuan per seribu em (seperti AFM)."""
+    cmap, hmtx, upm = ref.getBestCmap(), ref["hmtx"], ref["head"].unitsPerEm
+    out = {}
+    for lo, hi in ADVANCE_RANGES:
+        for cp in range(lo, hi + 1):
+            if cp in cmap:
+                out[f"{cp:x}"] = round(hmtx[cmap[cp]][0] * 1000 / upm, 1)
+    return out
+
+
+STYLE_INFO = {  # gaya -> (subfamily, berat, miring)
+    "Regular": ("Regular", 400, False), "Italic": ("Italic", 400, True),
+    "Bold": ("Bold", 700, False), "BoldItalic": ("Bold Italic", 700, True),
+}
+
+
+# ---------- Unduh & siapkan font dasar ----------
+def fetch(path: str) -> str:
+    os.makedirs(CACHE, exist_ok=True)
+    local = os.path.join(CACHE, path.replace("/", "_"))
+    if not os.path.exists(local):
+        url = GOOGLE + path.replace("[", "%5B").replace("]", "%5D")
+        tmp = local + ".part"
+        urllib.request.urlretrieve(url, tmp)
+        os.replace(tmp, local)
+    return local
+
+
+def load_base(spec: str) -> TTFont:
+    """'ofl/x/X[wght].ttf@700' -> TTFont statis (font variabel dijadikan satu ketebalan)."""
+    path, _, weight = spec.partition("@")
+    f = TTFont(fetch(path))
+    if "fvar" in f:
+        axes = {a.axisTag: a.defaultValue for a in f["fvar"].axes}
+        if weight:
+            axes["wght"] = float(weight)
+        if "wdth" in axes:
+            axes["wdth"] = 100.0
+        f = instancer.instantiateVariableFont(f, axes)
+    return f
+
+
+def ref_path(ref: str, style: str = "Regular"):
+    """File font asli untuk gaya tertentu (mis. 'Tw Cen MT Bold Italic.ttf', 'Consolab.ttf'), atau None."""
+    kind, _, name = ref.partition(":")
+    folder = REF_DIRS[kind]
+    stem, ext = os.path.splitext(name)
+    files = {f.lower(): f for f in os.listdir(folder)}
+    suffixes = {"Regular": [""], "Bold": [" Bold", "b", "bd"], "Italic": [" Italic", "i", "IT"],
+                "BoldItalic": [" Bold Italic", "z", "bi", "BI"]}[style]
+    for suf in suffixes:
+        for cand in (stem + suf + ext, stem.rstrip("l") + suf + ext):
+            if cand.lower() in files:
+                return os.path.join(folder, files[cand.lower()])
+    if style == "Regular":
+        raise FileNotFoundError(ref)
+    return None
+
+
+def text_width(f: TTFont, text: str = CORPUS) -> float:
+    cmap, hmtx, upm = f.getBestCmap(), f["hmtx"], f["head"].unitsPerEm
+    return sum(hmtx[cmap.get(ord(c), cmap[32])][0] for c in text) / upm
+
+
+# ---------- Ukur (Mac dengan font asli) ----------
+def ukur():
+    spec = json.load(open(SPEC))
+    target = spec["target_ratio"]
+    for item in spec["fonts"]:
+        ref = TTFont(ref_path(item["ref"]), fontNumber=0)
+        text = "0" if item.get("mono") else CORPUS
+        want = 1.0 if item.get("mono") else item.get("target_ratio", target)
+        scales, advances, notes = {}, {}, []
+        for style, base_spec in item["styles"].items():
+            # Gaya tanpa file asli (mis. Franklin Gothic Book Bold = tebal sintetis): pakai lebar Regular asli
+            rp = ref_path(item["ref"], style)
+            ref_style = TTFont(rp, fontNumber=0) if rp else ref
+            ratio = text_width(load_base(base_spec), text) / text_width(ref_style, text)
+            scales[style] = round(want / ratio, 4)
+            advances[style] = ref_advances(ref_style)
+            notes.append(f"{style} {ratio*100:5.1f}%{'' if rp else '*'}")
+        upm = ref["head"].unitsPerEm
+        h, o = ref["hhea"], ref["OS/2"]
+        item["ukuran"] = {
+            "scale_x": scales,
+            "advance": advances,
+            "hhea": [round(h.ascent / upm, 4), round(-h.descent / upm, 4), round(h.lineGap / upm, 4)],
+            "typo": [round(o.sTypoAscender / upm, 4), round(-o.sTypoDescender / upm, 4), round(o.sTypoLineGap / upm, 4)],
+            "win": [round(o.usWinAscent / upm, 4), round(o.usWinDescent / upm, 4)],
+            "use_typo": bool(o.fsSelection & (1 << 7)),
+        }
+        print(f"{(item['alias'] or [item['family']])[0]:24s} lebar font dasar: " + " | ".join(notes))
+    with open(SPEC, "w") as fp:
+        json.dump(spec, fp, indent=1, ensure_ascii=False)
+        fp.write("\n")
+
+
+# ---------- Buat ----------
+def condense(f: TTFont, sx: float):
+    """Skala horizontal semua huruf. Hinting dibuang (tidak berguna untuk PDF, rusak bila diskala)."""
+    glyf, hmtx = f["glyf"], f["hmtx"]
+    for name in f.getGlyphOrder():
+        g = glyf[name]
+        if g.isComposite():
+            for comp in g.components:
+                comp.x = round(comp.x * sx)
+        elif g.numberOfContours > 0:
+            g.coordinates.scale((sx, 1))
+            g.coordinates.toInt()
+        if hasattr(g, "program"):
+            g.program = ttProgram.Program()
+            g.program.fromBytecode(b"")
+        hmtx[name] = (round(hmtx[name][0] * sx), 0)
+    for name in f.getGlyphOrder():
+        g = glyf[name]
+        g.recalcBounds(glyf)
+        hmtx[name] = (hmtx[name][0], getattr(g, "xMin", 0))
+    for tag in ("fpgm", "prep", "cvt ", "hdmx", "LTSH", "VDMX", "gasp"):
+        if tag in f:
+            del f[tag]
+    f["OS/2"].xAvgCharWidth = round(f["OS/2"].xAvgCharWidth * sx)
+    if "kern" in f:
+        for table in f["kern"].kernTables:
+            for pair in table.kernTable:
+                table.kernTable[pair] = round(table.kernTable[pair] * sx)
+    if "GPOS" in f:
+        seen = set()
+
+        def walk(obj):
+            if obj is None or id(obj) in seen:
+                return
+            seen.add(id(obj))
+            if isinstance(obj, list):
+                for x in obj:
+                    walk(x)
+            elif type(obj).__name__ == "ValueRecord":
+                for attr in ("XAdvance", "XPlacement"):
+                    if hasattr(obj, attr):
+                        setattr(obj, attr, round(getattr(obj, attr) * sx))
+            elif type(obj).__name__ == "Anchor":
+                obj.XCoordinate = round(obj.XCoordinate * sx)
+            elif hasattr(obj, "__dict__") and type(obj).__module__.endswith("otTables"):
+                for v in vars(obj).values():
+                    if isinstance(v, list) or hasattr(v, "__dict__"):
+                        walk(v)
+        walk(f["GPOS"].table)
+
+
+def match_advances(f: TTFont, table: dict, factor: float):
+    """Jarak maju tiap huruf = lebar huruf asli x factor.
+    Bentuk huruf diletakkan di tengah ruang barunya; huruf yang jauh lebih lebar dari aslinya
+    (mis. '&' miring yang berhias) dirampingkan sendiri agar tidak menabrak huruf sebelahnya."""
+    cmap, hmtx, upm, glyf = f.getBestCmap(), f["hmtx"], f["head"].unitsPerEm, f["glyf"]
+    want = {}
+    for cp_hex, adv in table.items():
+        glyph = cmap.get(int(cp_hex, 16))
+        if glyph:
+            w = round(adv * upm / 1000 * factor)
+            want[glyph] = min(w, want.get(glyph, w))
+    shift = {}
+    order = f.getGlyphOrder()
+    for name in order:                        # 1. huruf sederhana
+        g = glyf[name]
+        if g.isComposite() or name not in want:
+            continue
+        old, new = hmtx[name][0], want[name]
+        eff = old
+        if g.numberOfContours > 0 and old > 0:
+            r = new / old
+            if r < 0.97:
+                g.coordinates.scale((r, 1))
+                g.coordinates.toInt()
+                eff = old * r
+            dx = round((new - eff) / 2)
+            g.coordinates.translate((dx, 0))
+            shift[name] = dx
+        hmtx[name] = (new, hmtx[name][1])
+    for name in order:                        # 2. huruf gabungan (mis. huruf beraksen)
+        g = glyf[name]
+        if not g.isComposite():
+            continue
+        old = hmtx[name][0]
+        new = want.get(name, old)
+        dx = round((new - old) / 2)
+        for comp in g.components:
+            comp.x += dx - shift.get(comp.glyphName, 0)
+        hmtx[name] = (new, hmtx[name][1])
+    for name in order:
+        g = glyf[name]
+        g.recalcBounds(glyf)
+        hmtx[name] = (hmtx[name][0], getattr(g, "xMin", 0))
+
+
+def set_vertical(f: TTFont, m: dict):
+    upm = f["head"].unitsPerEm
+    h, o = f["hhea"], f["OS/2"]
+    h.ascent, h.descent, h.lineGap = round(m["hhea"][0] * upm), -round(m["hhea"][1] * upm), round(m["hhea"][2] * upm)
+    o.sTypoAscender, o.sTypoDescender, o.sTypoLineGap = (round(m["typo"][0] * upm), -round(m["typo"][1] * upm),
+                                                         round(m["typo"][2] * upm))
+    o.usWinAscent, o.usWinDescent = round(m["win"][0] * upm), round(m["win"][1] * upm)
+    if m["use_typo"]:
+        o.fsSelection |= 1 << 7
+    else:
+        o.fsSelection &= ~(1 << 7)
+
+
+def rename(f: TTFont, family: str, style: str):
+    sub, weight, italic = STYLE_INFO[style]
+    ps = family.replace(" ", "") + "-" + style
+    name = f["name"]
+    name.names = [r for r in name.names if r.nameID not in (1, 2, 3, 4, 6, 16, 17, 21, 22, 25)]
+    for nid, val in ((1, family), (2, sub), (3, ps + ";pengganti"), (4, f"{family} {sub}"), (6, ps)):
+        name.setName(val, nid, 3, 1, 0x409)
+        name.setName(val, nid, 1, 0, 0)
+    o = f["OS/2"]
+    o.usWeightClass = weight
+    o.fsSelection &= ~0b1100001            # ITALIC, BOLD, REGULAR
+    o.fsSelection |= (1 if italic else 0) | (0b100000 if weight >= 700 else 0)
+    if not italic and weight < 700:
+        o.fsSelection |= 0b1000000
+    f["head"].macStyle = (1 if weight >= 700 else 0) | (2 if italic else 0)
+    for tag in ("STAT", "meta", "DSIG"):
+        if tag in f:
+            del f[tag]
+    return ps
+
+
+def buat(out_dir: str):
+    spec = json.load(open(SPEC))
+    os.makedirs(out_dir, exist_ok=True)
+    aliases = []
+    for item in spec["fonts"]:
+        m = item.get("ukuran")
+        if not m:
+            raise SystemExit(f"{item['family']}: belum diukur, jalankan 'ukur' dulu di Mac")
+        for style, base in item["styles"].items():
+            f = load_base(base)
+            condense(f, m["scale_x"][style])
+            match_advances(f, m["advance"][style], 1.0 if item.get("mono") else item.get("advance_factor", spec["advance_factor"]))
+            set_vertical(f, m)
+            ps = rename(f, item["family"], style)
+            f.save(os.path.join(out_dir, ps + ".ttf"))
+        aliases += [(a, item["family"]) for a in item["alias"]]
+        print(f"{item['family']:28s} {len(item['styles'])} gaya")
+    lines = ['<?xml version="1.0"?>', '<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">',
+             "<!-- DIBUAT OTOMATIS oleh deploy/fonts/pengganti.py dari pengganti.json. Jangan diedit manual. -->",
+             "<fontconfig>"]
+    for alias, family in aliases:
+        lines.append(f'  <alias binding="same"><family>{escape(alias)}</family>'
+                     f'<accept><family>{escape(family)}</family></accept></alias>')
+    lines.append("</fontconfig>")
+    with open(os.path.join(out_dir, "28-office-pengganti-otomatis.conf"), "w") as fp:
+        fp.write("\n".join(lines) + "\n")
+    # Lisensi OFL tiap font dasar ikut disertakan (syarat OFL)
+    for folder in sorted({os.path.dirname(b.partition("@")[0]) for it in spec["fonts"] for b in it["styles"].values()}):
+        try:
+            lic = fetch(folder + "/OFL.txt")
+            with open(lic, "rb") as src, open(os.path.join(out_dir, "LISENSI-" + folder.split("/")[-1] + ".txt"), "wb") as dst:
+                dst.write(src.read())
+        except OSError as e:
+            print(f"Peringatan: lisensi {folder} tidak terunduh ({e})")
+    print(f"Selesai: {out_dir}")
+
+
+# ---------- Font asli (tanpa diubah ukurannya) ----------
+ASLI_WEIGHTS = (300, 400, 500, 600, 700, 800)
+SELAWIK = "https://github.com/microsoft/Selawik/releases/download/1.01/Selawik_Release.zip"
+
+
+WEIGHT_NAMES = {100: "Thin", 200: "ExtraLight", 300: "Light", 400: "Regular", 500: "Medium",
+                600: "SemiBold", 700: "Bold", 800: "ExtraBold", 900: "Black"}
+
+
+def name_static(f: TTFont, weight: int, italic: bool):
+    """Nama untuk satu ketebalan dari font variabel (pola nama Google Fonts statis)."""
+    name = f["name"]
+    family = name.getDebugName(16) or name.getDebugName(1)
+    wname = WEIGHT_NAMES.get(int(weight), str(int(weight)))
+    sub = ("" if wname == "Regular" and italic else wname) + (" Italic" if italic else "")
+    sub = sub.strip() or "Regular"
+    ribbi = wname in ("Regular", "Bold")
+    fam1 = family if ribbi else f"{family} {wname}"
+    sub1 = ("Bold " if wname == "Bold" else "") + ("Italic" if italic else ("" if wname == "Bold" else "Regular"))
+    ps = family.replace(" ", "") + "-" + sub.replace(" ", "")
+    name.names = [r for r in name.names if r.nameID not in (1, 2, 3, 4, 6, 16, 17, 21, 22, 25)]
+    for nid, val in ((1, fam1), (2, sub1.strip()), (3, ps), (4, f"{family} {sub}"), (6, ps), (16, family), (17, sub)):
+        name.setName(val, nid, 3, 1, 0x409)
+    f["OS/2"].usWeightClass = int(weight)
+
+
+def asli(out_dir: str):
+    """Font Google populer dengan nama aslinya. Font variabel dijadikan statis per ketebalan, karena
+    LibreOffice lebih andal dengan font statis saat ekspor PDF."""
+    spec = json.load(open(SPEC))
+    os.makedirs(out_dir, exist_ok=True)
+    count = 0
+    for fam in spec["asli"]:
+        for fn in fam["files"]:
+            src = fetch(f"{fam['dir']}/{fn}")
+            f = TTFont(src)
+            if "fvar" not in f:
+                if not os.path.exists(os.path.join(out_dir, fn)):
+                    f.save(os.path.join(out_dir, fn))
+                count += 1
+                continue
+            axes = {a.axisTag: (a.minValue, a.defaultValue, a.maxValue) for a in f["fvar"].axes}
+            lo, _d, hi = axes["wght"]
+            for w in [w for w in ASLI_WEIGHTS if lo <= w <= hi] or [axes["wght"][1]]:
+                loc = {tag: (100.0 if tag == "wdth" and mn <= 100 <= mx else d) for tag, (mn, d, mx) in axes.items()}
+                loc["wght"] = float(w)
+                try:
+                    inst = instancer.instantiateVariableFont(TTFont(src), loc, updateFontNames=True)
+                except ValueError:      # tabel STAT tidak lengkap: beri nama sendiri
+                    inst = instancer.instantiateVariableFont(TTFont(src), loc)
+                    name_static(inst, w, "Italic" in fn)
+                ps = inst["name"].getDebugName(6) or f"{fn.split('[')[0]}-{w}"
+                inst.save(os.path.join(out_dir, ps + ".ttf"))
+                count += 1
+        try:
+            lic = fetch(f"{fam['dir']}/OFL.txt" if fam["dir"].startswith("ofl/") else f"{fam['dir']}/LICENSE.txt")
+            with open(lic, "rb") as a, open(os.path.join(out_dir, "LISENSI-" + fam["dir"].split("/")[-1] + ".txt"), "wb") as b:
+                b.write(a.read())
+        except OSError:
+            pass
+    # Selawik: font terbuka buatan Microsoft yang ukurannya sama dengan Segoe UI
+    import io
+    import zipfile
+    zpath = os.path.join(CACHE, "Selawik_Release.zip")
+    if not os.path.exists(zpath):
+        urllib.request.urlretrieve(SELAWIK, zpath)
+    with zipfile.ZipFile(zpath) as z:
+        for n in z.namelist():
+            base = os.path.basename(n)
+            if base.lower().endswith(".ttf") or base.upper().startswith("LICENSE"):
+                with open(os.path.join(out_dir, ("LISENSI-selawik.txt" if not base.lower().endswith(".ttf") else base)), "wb") as fp:
+                    fp.write(z.read(n))
+                count += base.lower().endswith(".ttf")
+    print(f"{count} file font asli di {out_dir}")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) >= 2 and sys.argv[1] == "ukur":
+        ukur()
+    elif len(sys.argv) >= 3 and sys.argv[1] == "buat":
+        buat(sys.argv[2])
+    elif len(sys.argv) >= 3 and sys.argv[1] == "asli":
+        asli(sys.argv[2])
+    else:
+        print(__doc__)
