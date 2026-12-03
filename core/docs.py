@@ -90,7 +90,8 @@ DEVICE_RE = re.compile(r"^[A-Za-z0-9_-]{32,128}$")
 HAFIZH_UPLOADS_PER_HOUR = 60     # per HP dan per alamat IP
 # Naikkan bila font/konversi di STB berubah: dokumen Office lama otomatis dikonversi ulang saat layanan mulai.
 # 2 = font pengganti Office (deploy/fontconfig, 3 Des 2026): teks PowerPoint tidak lagi melebar & bertumpuk.
-RENDER_VERSION = 2
+# 3 = Franklin Pengganti dirampingkan 3%: kata di kotak teks sempit tidak lagi terpotong ke baris baru.
+RENDER_VERSION = 3
 OFFICE_KINDS = ("word", "sheet", "slides")
 
 
