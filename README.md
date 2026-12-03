@@ -111,7 +111,9 @@ Everything runs on the box itself; both 24/7 video recorders together use about 
   and documents not opened for 30 days are deleted automatically.
 - Also available as the **Dokumen** tab in the dashboard (upload from a computer, history, delete).
 - **Hafizh** (`android-hafizh/`, package `id.laravelia.hafizh`): a separate documents-only Android app
-  using the same server. Home screen with *Open file from phone* and the document history (tap to reopen,
+  using the same box, **without login**: `/hafizh/api/docs` requires an app key (`hafizh.app_key`, baked
+  in at build time from the `HAFIZH_APP_KEY` secret) plus a random per-phone key, so each phone only sees
+  its own documents (stored apart in `data/hafizh/`, with per-phone quota and upload rate limits). Home screen with *Open file from phone* and the document history (tap to reopen,
   long-press to delete); also appears under *Open with* / *Share*. Built by GitHub Actions on every change
   to `android-hafizh/` and published as Release `hafizh-v1.0.<run>`.
 

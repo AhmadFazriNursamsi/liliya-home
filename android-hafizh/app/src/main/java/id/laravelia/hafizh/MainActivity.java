@@ -16,11 +16,6 @@ import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.webkit.CookieManager;
-import android.webkit.WebResourceRequest;
-import android.webkit.WebSettings;
-import android.webkit.WebView;
-import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -40,12 +35,11 @@ import java.util.Locale;
 
 /**
  * Layar utama Hafizh: tombol "Buka file dari HP" dan riwayat dokumen yang pernah dibuka
- * (GET /api/docs di server Liliya). Ketuk dokumen = buka lagi tanpa unggah ulang, tekan lama = hapus.
+ * (GET /hafizh/api/docs, tanpa login). Ketuk dokumen = buka lagi tanpa unggah ulang, tekan lama = hapus.
  */
 public class MainActivity extends Activity {
 
     private static final int REQ_PICK = 1;
-    private static final String LOGIN_DONE = "/docs/login-ok";
 
     private static final String[] PICK_TYPES = {
             "application/pdf",
@@ -68,7 +62,6 @@ public class MainActivity extends Activity {
     private TextView listInfo;
     private ProgressBar loading;
     private Button actionBtn;
-    private WebView loginView;
 
     private volatile String base;
     private volatile boolean destroyed;
@@ -77,7 +70,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        CookieManager.getInstance().setAcceptCookie(true);
+        Access.deviceKey(this);     // buat kunci HP sekali, saat pertama dibuka
         root = new FrameLayout(this);
         root.setBackgroundColor(Color.parseColor("#F6F1E7"));
         root.setFitsSystemWindows(true);
@@ -88,7 +81,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (loginView == null) loadDocs();
+        loadDocs();
     }
 
     // ---------------- Tampilan ----------------
@@ -223,11 +216,11 @@ public class MainActivity extends Activity {
             if (base == null) base = ServerRoute.resolveBlocking(this);
             HttpURLConnection c = null;
             try {
-                c = open("/api/docs", "GET");
+                c = open(Access.API, "GET");
                 int code = c.getResponseCode();
                 String body = readBody(code >= 400 ? c.getErrorStream() : c.getInputStream());
-                if (code == 401) {
-                    ui(seq, this::showNeedLogin);
+                if (code == 403) {
+                    ui(seq, () -> showError("Akses ditolak. Perbarui aplikasi Hafizh ke versi terbaru."));
                 } else if (code == 200) {
                     JSONArray docs = new JSONObject(body).optJSONArray("docs");
                     ui(seq, () -> showDocs(docs));
@@ -254,15 +247,6 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void showNeedLogin() {
-        loading.setVisibility(View.GONE);
-        list.removeAllViews();
-        listInfo.setText("Masuk dulu untuk melihat riwayat dokumen. Membuka file tetap bisa (diminta masuk saat itu).");
-        actionBtn.setText("Masuk");
-        actionBtn.setOnClickListener(v -> showLogin());
-        actionBtn.setVisibility(View.VISIBLE);
-    }
-
     private void showError(String msg) {
         loading.setVisibility(View.GONE);
         listInfo.setText(msg);
@@ -276,7 +260,7 @@ public class MainActivity extends Activity {
             HttpURLConnection c = null;
             boolean ok = false;
             try {
-                c = open("/api/docs/" + Uri.encode(id), "DELETE");
+                c = open(Access.API + "/" + Uri.encode(id), "DELETE");
                 ok = c.getResponseCode() == 200;
             } catch (Exception ignored) {
             } finally {
@@ -298,45 +282,9 @@ public class MainActivity extends Activity {
         c.setConnectTimeout(10000);
         c.setReadTimeout(20000);
         c.setInstanceFollowRedirects(false);
-        String cookie = CookieManager.getInstance().getCookie(b);
-        if (cookie != null) c.setRequestProperty("Cookie", cookie);
+        Access.addHeaders(this, c);
         c.setRequestProperty("User-Agent", "HafizhAndroid/" + appVersion());
         return c;
-    }
-
-    // ---------------- Login (halaman login server di WebView) ----------------
-
-    private void showLogin() {
-        String b = base != null ? base : ServerRoute.DEFAULT_URL;
-        loginView = new WebView(this);
-        WebSettings s = loginView.getSettings();
-        s.setJavaScriptEnabled(true);
-        s.setDomStorageEnabled(true);
-        s.setUserAgentString(s.getUserAgentString() + " HafizhAndroid/" + appVersion());
-        loginView.setWebViewClient(new WebViewClient() {
-            @Override
-            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                Uri uri = request.getUrl();
-                Uri server = Uri.parse(b);
-                return uri.getHost() == null || !uri.getHost().equalsIgnoreCase(server.getHost());
-            }
-
-            @Override
-            public void onPageFinished(WebView view, String url) {
-                CookieManager.getInstance().flush();
-                if (url != null && url.contains(LOGIN_DONE)) closeLogin();
-            }
-        });
-        root.addView(loginView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        loginView.loadUrl(b + "/login?next=" + Uri.encode(LOGIN_DONE));
-    }
-
-    private void closeLogin() {
-        if (loginView == null) return;
-        root.removeView(loginView);
-        loginView.destroy();
-        loginView = null;
-        loadDocs();
     }
 
     // ---------------- Pilih file ----------------
@@ -368,19 +316,8 @@ public class MainActivity extends Activity {
     // ---------------- Bantuan ----------------
 
     @Override
-    public void onBackPressed() {
-        if (loginView != null) {
-            if (loginView.canGoBack()) loginView.goBack();
-            else { root.removeView(loginView); loginView.destroy(); loginView = null; }
-            return;
-        }
-        super.onBackPressed();
-    }
-
-    @Override
     protected void onDestroy() {
         destroyed = true;
-        if (loginView != null) loginView.destroy();
         super.onDestroy();
     }
 

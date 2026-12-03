@@ -36,6 +36,7 @@ class WebServer:
         self.cctv.push = self.push
         self.tapo = TapoControlManager(config)
         self.docs = DocsManager(config, self.base_dir)
+        self.hafizh_docs = DocsManager(config, self.base_dir, hafizh=True, lock_source=self.docs)
         self.unduh = UnduhManager(config, self.base_dir)
         self.radio = RadioManager(lambda: getattr(self.event_bridge, "media_player", None))
         self.door_lock = DoorLockManager(config, self.base_dir)
@@ -83,6 +84,8 @@ class WebServer:
 
         # Penampil dokumen Office/PDF (dibuka dari WhatsApp lewat APK atau dari tab Dokumen)
         self.docs.register_routes(self.app)
+        # APK Hafizh: dokumen saja, tanpa login, ruang dokumen terpisah per HP
+        self.hafizh_docs.register_routes(self.app)
 
         # Unduh video dari link (TikTok tanpa watermark, YouTube, Instagram, dll.)
         self.unduh.register_routes(self.app)

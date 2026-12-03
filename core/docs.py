@@ -14,6 +14,7 @@ tidak dikonversi ulang. Dokumen yang tidak dibuka selama `retention_days` dihapu
 
 import asyncio
 import hashlib
+import hmac
 import json
 import mimetypes
 import subprocess
@@ -85,6 +86,8 @@ MIME_EXT = {
 }
 
 ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,40}$")
+DEVICE_RE = re.compile(r"^[A-Za-z0-9_-]{32,128}$")
+HAFIZH_UPLOADS_PER_HOUR = 60     # per HP dan per alamat IP
 
 
 def _kind(ext: str) -> str:
@@ -141,10 +144,33 @@ def _sniff_ext(head: bytes) -> str:
 
 
 class DocsManager:
-    def __init__(self, config: dict, base_dir: str):
-        cfg = config.get("docs", {}) or {}
+    """Penampil dokumen. Dipakai dua kali:
+    - Liliya (hafizh=False): /api/docs + /docs/{id}, dilindungi login Liliya (WebAuth).
+    - APK Hafizh (hafizh=True): /hafizh/api/docs + /hafizh/docs/{id}, TANPA login. Tiap permintaan wajib
+      membawa kunci aplikasi (`hafizh.app_key` di config, ditanam ke APK lewat secret CI) dan kunci acak
+      per HP (dibuat APK saat pertama dipasang). Dokumen hanya terlihat oleh HP pemiliknya, disimpan
+      terpisah di data/hafizh/ dengan kuota sendiri, dan tidak muncul di tab Dokumen Liliya.
+    """
+
+    def __init__(self, config: dict, base_dir: str, hafizh: bool = False, lock_source=None):
+        cfg = dict(config.get("docs", {}) or {})
+        self.hafizh = hafizh
+        self.lock_source = lock_source      # konversi LibreOffice tetap satu per satu untuk seluruh STB
+        self.prefix = "/hafizh" if hafizh else ""
+        self.brand = "Hafizh" if hafizh else "Liliya"
+        if hafizh:
+            cfg.pop("enabled", None)
+            cfg.pop("max_storage_mb", None)
+            cfg.update(config.get("hafizh", {}) or {})
+            cfg.setdefault("max_storage_mb", 1024)
+        self.app_key = str(cfg.get("app_key", "") or "")
+        self.max_device_bytes = int(cfg.get("max_device_mb", 300)) * 1024 * 1024
+        self._uploads = {}          # kunci rate limit -> [waktu unggah]
         self.enabled = cfg.get("enabled", True)
-        self.root = os.path.join(base_dir, "data", "docs")
+        if hafizh and self.enabled and not self.app_key:
+            print("[Hafizh Warning] hafizh.app_key belum diisi di config.yaml: API Hafizh dimatikan.")
+            self.enabled = False
+        self.root = os.path.join(base_dir, "data", "hafizh" if hafizh else "docs")
         self.profile = os.path.join(self.root, ".lo-profile")
         self.viewer_page = os.path.join(base_dir, "web", "docs.html")
         self.max_bytes = int(cfg.get("max_upload_mb", 50)) * 1024 * 1024
@@ -165,24 +191,61 @@ class DocsManager:
     def register_routes(self, app: web.Application):
         if not self.enabled:
             return
-        app.router.add_get("/api/docs", self.handle_list)
-        app.router.add_post("/api/docs", self.handle_upload)
-        app.router.add_get("/api/docs/{id}", self.handle_meta)
-        app.router.add_delete("/api/docs/{id}", self.handle_delete)
-        app.router.add_post("/api/docs/{id}/retry", self.handle_retry)
-        app.router.add_get("/api/docs/{id}/pdf", self.handle_pdf)
-        app.router.add_get("/api/docs/{id}/original", self.handle_original)
-        app.router.add_get("/api/docs/{id}/text", self.handle_text)
-        app.router.add_get("/api/docs/{id}/entries", self.handle_entries)
-        app.router.add_post("/api/docs/{id}/password", self.handle_password)
-        app.router.add_post("/api/docs/{id}/entries/{index}/open", self.handle_entry_open)
-        app.router.add_get("/api/docs/{id}/entries/{index}/raw", self.handle_entry_raw)
-        app.router.add_get("/docs/login-ok", self.handle_login_ok)
-        app.router.add_get("/docs/{id}", self.handle_viewer)
+        p, g = self.prefix, self._guard
+        app.router.add_get(f"{p}/api/docs", g(self.handle_list))
+        app.router.add_post(f"{p}/api/docs", g(self.handle_upload))
+        app.router.add_get(f"{p}/api/docs/{{id}}", g(self.handle_meta))
+        app.router.add_delete(f"{p}/api/docs/{{id}}", g(self.handle_delete))
+        app.router.add_post(f"{p}/api/docs/{{id}}/retry", g(self.handle_retry))
+        app.router.add_get(f"{p}/api/docs/{{id}}/pdf", g(self.handle_pdf))
+        app.router.add_get(f"{p}/api/docs/{{id}}/original", g(self.handle_original))
+        app.router.add_get(f"{p}/api/docs/{{id}}/text", g(self.handle_text))
+        app.router.add_get(f"{p}/api/docs/{{id}}/entries", g(self.handle_entries))
+        app.router.add_post(f"{p}/api/docs/{{id}}/password", g(self.handle_password))
+        app.router.add_post(f"{p}/api/docs/{{id}}/entries/{{index}}/open", g(self.handle_entry_open))
+        app.router.add_get(f"{p}/api/docs/{{id}}/entries/{{index}}/raw", g(self.handle_entry_raw))
+        if not self.hafizh:
+            app.router.add_get("/docs/login-ok", self.handle_login_ok)
+        app.router.add_get(f"{p}/docs/{{id}}", self.handle_viewer)
         app.on_startup.append(self._on_startup)
 
+    # ---------- Akses Hafizh (tanpa login) ----------
+    def _guard(self, handler):
+        if not self.hafizh:
+            return handler
+
+        async def guarded(request):
+            app_key = request.headers.get("X-Hafizh-App") or request.cookies.get("hafizh_app", "")
+            device = request.headers.get("X-Hafizh-Device") or request.cookies.get("hafizh_device", "")
+            if not hmac.compare_digest(app_key.encode(), self.app_key.encode()) or not DEVICE_RE.match(device):
+                return web.json_response({"error": "Akses ditolak. Perbarui aplikasi Hafizh."}, status=403)
+            request["hafizh_owner"] = hashlib.sha256(("hafizh:" + device).encode()).hexdigest()[:32]
+            return await handler(request)
+        return guarded
+
+    def _rate_limited(self, request) -> bool:
+        """Hafizh terbuka tanpa login: batasi jumlah unggahan per HP dan per alamat IP."""
+        if not self.hafizh:
+            return False
+        now = time.time()
+        ip = request.headers.get("Cf-Connecting-Ip") or request.remote or "?"
+        keys = ("dev:" + request["hafizh_owner"], "ip:" + ip)
+        for k in list(self._uploads):
+            self._uploads[k] = [t for t in self._uploads[k] if now - t < 3600]
+            if not self._uploads[k]:
+                del self._uploads[k]
+        if any(len(self._uploads.get(k, [])) >= HAFIZH_UPLOADS_PER_HOUR for k in keys):
+            return True
+        for k in keys:
+            self._uploads.setdefault(k, []).append(now)
+        return False
+
+    def _too_many(self):
+        return web.json_response({"error": "Terlalu banyak dokumen dalam satu jam. Coba lagi nanti."}, status=429)
+
     async def _on_startup(self, app):
-        self._lock = asyncio.Lock()
+        if self._lock is None:
+            self._lock = asyncio.Lock()
         # Konversi yang terputus karena layanan dimulai ulang: lanjutkan
         for meta in self._all_meta():
             if meta.get("status") == "converting":
@@ -224,6 +287,8 @@ class DocsManager:
 
     def _get_or_404(self, request) -> dict:
         meta = self._load(request.match_info["id"])
+        if meta and self.hafizh and meta.get("owner") != request.get("hafizh_owner"):
+            meta = None             # dokumen HP lain: perlakukan seperti tidak ada
         if not meta:
             raise web.HTTPNotFound(text=json.dumps({"error": "Dokumen tidak ditemukan (mungkin sudah terhapus)"}),
                                    content_type="application/json")
@@ -242,7 +307,10 @@ class DocsManager:
 
     # ---------- API ----------
     async def handle_list(self, request):
-        docs = sorted(self._all_meta(), key=lambda m: m.get("opened", 0), reverse=True)
+        docs = self._all_meta()
+        if self.hafizh:
+            docs = [m for m in docs if m.get("owner") == request["hafizh_owner"]]
+        docs.sort(key=lambda m: m.get("opened", 0), reverse=True)
         return web.json_response({"docs": [self._public(m) for m in docs],
                                   "office": bool(self.soffice), "max_mb": self.max_bytes // (1024 * 1024)})
 
@@ -264,6 +332,8 @@ class DocsManager:
         length = request.content_length
         if length is not None and length > self.max_bytes:
             return self._too_big()
+        if self._rate_limited(request):
+            return self._too_many()
 
         tmp = os.path.join(self.root, f".upload-{secrets.token_hex(8)}")
         sha = hashlib.sha256()
@@ -286,9 +356,9 @@ class DocsManager:
             if os.path.exists(tmp):
                 os.unlink(tmp)
             return web.json_response({"error": f"Unggahan terputus: {e}"}, status=400)
-        return self._ingest(tmp, name, ext, size, head, sha.hexdigest())
+        return self._ingest(tmp, name, ext, size, head, sha.hexdigest(), request.get("hafizh_owner"))
 
-    def _ingest(self, tmp: str, name: str, ext: str, size: int, head: bytes, digest: str):
+    def _ingest(self, tmp: str, name: str, ext: str, size: int, head: bytes, digest: str, owner=None):
         """File sementara `tmp` menjadi dokumen (atau dipakai ulang bila isinya sudah pernah dibuka)."""
         if size == 0:
             os.unlink(tmp)
@@ -318,7 +388,7 @@ class DocsManager:
         now = int(time.time())
         # Isi sama sudah pernah dibuka: pakai hasil lama (langsung tampil), cukup perbarui nama & waktu
         for meta in self._all_meta():
-            if meta.get("sha256") == digest and meta.get("status") != "error":
+            if meta.get("sha256") == digest and meta.get("status") != "error" and meta.get("owner") == owner:
                 os.unlink(tmp)
                 meta.update(name=name, opened=now)
                 self._save(meta)
@@ -329,12 +399,14 @@ class DocsManager:
         os.replace(tmp, os.path.join(self._dir(doc_id), f"source.{ext}"))
         meta = {"id": doc_id, "name": name, "ext": ext, "kind": _kind(ext), "size": size, "sha256": digest,
                 "created": now, "opened": now, "status": "converting", "error": None}
+        if owner:
+            meta["owner"] = owner
         if ext in NO_CONVERT:
             meta["status"] = "ready"        # PDF, Markdown, teks & arsip ditampilkan apa adanya, tanpa konversi
         self._save(meta)
         if meta["status"] == "converting":
             self._schedule(doc_id)
-        self._enforce_quota(keep=doc_id)
+        self._enforce_quota(keep=doc_id, owner=owner)
         print(f"[Docs] 📄 Diterima: {name} ({size // 1024} KB)")
         return web.json_response(self._public(meta), status=201)
 
@@ -506,12 +578,14 @@ class DocsManager:
         meta, path, entry = await self._entry(request)
         name = _clean_name(entry["name"].replace("\\", "/").rsplit("/", 1)[-1])
         ext = os.path.splitext(name)[1].lstrip(".").lower()
-        raw_url = f"/api/docs/{meta['id']}/entries/{entry['i']}/raw"
+        raw_url = f"{self.prefix}/api/docs/{meta['id']}/entries/{entry['i']}/raw"
         if ext in IMAGE_EXT:
             return web.json_response({"image": True, "raw": raw_url, "name": name})
         if ext not in SUPPORTED and ext:
-            return web.json_response({"error": f"File .{ext} belum bisa dibuka di Liliya, tapi bisa diunduh.",
+            return web.json_response({"error": f"File .{ext} belum bisa dibuka di {self.brand}, tapi bisa diunduh.",
                                       "download": raw_url, "name": name}, status=415)
+        if self._rate_limited(request):
+            return self._too_many()
         tmp = os.path.join(self.root, f".upload-{secrets.token_hex(8)}")
         try:
             size, head, digest = await asyncio.get_running_loop().run_in_executor(
@@ -527,9 +601,9 @@ class DocsManager:
             if os.path.exists(tmp):
                 os.unlink(tmp)
             return web.json_response({"error": str(e) or "Gagal membuka file"}, status=422)
-        resp = self._ingest(tmp, name, ext, size, head, digest)
+        resp = self._ingest(tmp, name, ext, size, head, digest, request.get("hafizh_owner"))
         if resp.status == 415:
-            return web.json_response({"error": "File ini belum bisa dibuka di Liliya, tapi bisa diunduh.",
+            return web.json_response({"error": f"File ini belum bisa dibuka di {self.brand}, tapi bisa diunduh.",
                                       "download": raw_url, "name": name}, status=415)
         return resp
 
@@ -589,7 +663,10 @@ class DocsManager:
 
     async def _convert(self, doc_id: str):
         # Satu konversi sekaligus: LibreOffice berat untuk STB dan asisten suara/CCTV harus tetap lancar
-        async with self._lock:
+        source = self.lock_source or self
+        if source._lock is None:
+            source._lock = asyncio.Lock()
+        async with source._lock:
             meta = self._load(doc_id)
             if not meta or meta.get("status") != "converting":
                 return
@@ -671,20 +748,26 @@ class DocsManager:
             if name.startswith(".upload-") and os.path.getmtime(path) < time.time() - 3600:
                 os.unlink(path)
 
-    def _enforce_quota(self, keep: str):
-        """Batas total penyimpanan: hapus dokumen yang paling lama tidak dibuka."""
+    def _enforce_quota(self, keep: str, owner=None):
+        """Batas total penyimpanan (dan per HP untuk Hafizh): hapus dokumen yang paling lama tidak dibuka."""
         docs = []
         total = 0
+        mine = 0
         for meta in self._all_meta():
             folder = self._dir(meta["id"])
             used = sum(os.path.getsize(os.path.join(folder, f)) for f in os.listdir(folder)
                        if os.path.isfile(os.path.join(folder, f)))
             total += used
-            docs.append((meta.get("opened", 0), meta["id"], used))
-        for _opened, doc_id, used in sorted(docs):
-            if total <= self.max_total_bytes:
+            is_mine = owner is not None and meta.get("owner") == owner
+            mine += used if is_mine else 0
+            docs.append((meta.get("opened", 0), meta["id"], used, is_mine))
+        for _opened, doc_id, used, is_mine in sorted(docs):
+            over_total = total > self.max_total_bytes
+            over_mine = owner is not None and mine > self.max_device_bytes
+            if not over_total and not over_mine:
                 break
-            if doc_id == keep or doc_id in self._tasks:
+            if doc_id == keep or doc_id in self._tasks or (not over_total and not is_mine):
                 continue
             self._delete_dir(doc_id)
             total -= used
+            mine -= used if is_mine else 0

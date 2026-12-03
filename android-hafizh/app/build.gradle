@@ -6,6 +6,8 @@ plugins {
 // Ditandatangani dengan kunci yang sama dengan APK Liliya (secret BUDI_* di GitHub Actions).
 def runNumber = (System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger()
 def keystorePath = System.getenv('BUDI_KEYSTORE_PATH')
+// Kunci aplikasi untuk API /hafizh tanpa login (secret CI HAFIZH_APP_KEY, sama dengan hafizh.app_key di STB)
+def appKey = System.getenv('HAFIZH_APP_KEY') ?: ''
 
 android {
     namespace 'id.laravelia.hafizh'
@@ -17,6 +19,11 @@ android {
         targetSdk 34
         versionCode runNumber
         versionName "1.0.${runNumber}"
+        buildConfigField 'String', 'APP_KEY', "\"${appKey}\""
+    }
+
+    buildFeatures {
+        buildConfig true
     }
 
     signingConfigs {

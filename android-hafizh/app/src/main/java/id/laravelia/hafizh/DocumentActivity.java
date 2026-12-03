@@ -49,7 +49,7 @@ import java.util.Set;
 /**
  * Menerima dokumen dari aplikasi lain (WhatsApp: "Buka dengan" / "Bagikan" → Hafizh) atau dari tombol
  * "Buka file" di layar utama, mengunggahnya ke server Liliya di STB, lalu menampilkannya lewat penampil
- * /docs/{id} (LibreOffice + pdf.js) tanpa iklan. Dokumen yang sudah ada di riwayat dibuka langsung lewat
+ * /hafizh/docs/{id} (LibreOffice + pdf.js) tanpa iklan, tanpa login (lihat Access). Dokumen yang sudah ada di riwayat dibuka langsung lewat
  * EXTRA_DOC_ID tanpa diunggah ulang. Tombol kembali menutup layar ini.
  */
 public class DocumentActivity extends Activity {
@@ -59,7 +59,6 @@ public class DocumentActivity extends Activity {
     static final String EXTRA_DOC_NAME = "id.laravelia.hafizh.DOC_NAME";
 
     private static final long MAX_BYTES = 50L * 1024 * 1024;   // sama dengan batas server (docs.max_upload_mb)
-    private static final String RESUME_PATH = "/docs/login-ok";
 
     private static final Set<String> WORD = new HashSet<>(Arrays.asList("doc", "docx", "docm", "dot", "dotx", "odt", "ott", "rtf", "txt"));
     private static final Set<String> SHEET = new HashSet<>(Arrays.asList("xls", "xlsx", "xlsm", "xlsb", "ods", "csv", "tsv"));
@@ -78,7 +77,6 @@ public class DocumentActivity extends Activity {
     private long docSize = -1;
     private String base;
     private volatile boolean cancelled;
-    private boolean awaitingLogin;
     private boolean viewerShown;
 
     @Override
@@ -172,15 +170,14 @@ public class DocumentActivity extends Activity {
     private void upload() {
         HttpURLConnection c = null;
         try {
-            c = (HttpURLConnection) new URL(base + "/api/docs").openConnection();
+            c = (HttpURLConnection) new URL(base + Access.API).openConnection();
             c.setRequestMethod("POST");
             c.setDoOutput(true);
             c.setConnectTimeout(10000);
             c.setReadTimeout(120000);
             c.setInstanceFollowRedirects(false);
             c.setChunkedStreamingMode(64 * 1024);   // ukuran dari penyedia tidak selalu akurat
-            String cookie = CookieManager.getInstance().getCookie(base);
-            if (cookie != null) c.setRequestProperty("Cookie", cookie);
+            Access.addHeaders(this, c);
             c.setRequestProperty("Content-Type", docMime != null ? docMime : "application/octet-stream");
             c.setRequestProperty("X-Filename", URLEncoder.encode(docName, "UTF-8").replace("+", "%20"));
             c.setRequestProperty("User-Agent", "HafizhAndroid/" + appVersion());
@@ -212,8 +209,8 @@ public class DocumentActivity extends Activity {
             int code = c.getResponseCode();
             String body = readBody(code >= 400 ? c.getErrorStream() : c.getInputStream());
             if (cancelled) return;
-            if (code == 401) {
-                ui(this::promptLogin);
+            if (code == 403) {
+                ui(() -> showProblem("Akses ditolak", "Perbarui aplikasi Hafizh ke versi terbaru.", false));
             } else if (code == 200 || code == 201) {
                 String id = new JSONObject(body).getString("id");
                 ui(() -> openViewer(id));
@@ -247,20 +244,12 @@ public class DocumentActivity extends Activity {
         }
     }
 
-    /** Lewat internet tanpa sesi: tampilkan halaman login, unggahan dilanjutkan setelah berhasil masuk. */
-    private void promptLogin() {
-        awaitingLogin = true;
-        card.setVisibility(View.GONE);
-        webView.setVisibility(View.VISIBLE);
-        webView.loadUrl(base + "/login?next=" + Uri.encode(RESUME_PATH));
-        Toast.makeText(this, "Masuk dulu untuk membuka dokumen", Toast.LENGTH_SHORT).show();
-    }
-
     private void openViewer(String id) {
         viewerShown = true;
         card.setVisibility(View.GONE);
         webView.setVisibility(View.VISIBLE);
-        webView.loadUrl(base + "/docs/" + Uri.encode(id) + "?app=1");
+        Access.installCookies(this);
+        webView.loadUrl(base + Access.VIEWER + Uri.encode(id) + "?app=1");
     }
 
     // ---------------- Tampilan status (native, tampil instan) ----------------
@@ -387,7 +376,7 @@ public class DocumentActivity extends Activity {
         if (!cancelled) runOnUiThread(r);
     }
 
-    // ---------------- WebView (penampil & login) ----------------
+    // ---------------- WebView (penampil) ----------------
 
     private void setupWebView() {
         WebSettings s = webView.getSettings();
@@ -419,11 +408,6 @@ public class DocumentActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 CookieManager.getInstance().flush();
-                if (awaitingLogin && url != null && url.contains(RESUME_PATH)) {
-                    awaitingLogin = false;
-                    webView.setVisibility(View.GONE);
-                    start(false);
-                }
             }
 
             @Override
