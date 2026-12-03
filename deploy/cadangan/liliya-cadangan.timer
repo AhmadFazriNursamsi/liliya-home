@@ -1,0 +1,10 @@
+[Unit]
+Description=Cadangan mingguan config Liliya (Minggu 03:00; menyusul bila STB sedang mati)
+
+[Timer]
+OnCalendar=Sun *-*-* 03:00:00
+RandomizedDelaySec=15m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,10 @@
+[Unit]
+Description=Cadangan terenkripsi config Liliya ke Google Drive
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=fazri
+ExecStart=/usr/local/bin/liliya-cadangan
+Nice=10

@@ -1,0 +1,30 @@
+#!/bin/bash
+# Cadangan TERENKRIPSI data rahasia Liliya ke Google Drive (dijalankan mingguan oleh liliya-cadangan.timer).
+#
+# Isi: config.yaml (kunci API, kunci lokal Tuya, sandi), database perangkat, data kunci pintu, pengaturan CCTV.
+# Dikemas (tar) lalu langsung dienkripsi dengan age ke kunci PUBLIK di /etc/liliya-cadangan/penerima.txt:
+# isi terbuka tidak pernah ditulis ke disk, dan STB sendiri tidak bisa membuka cadangannya.
+# Kunci pembuka (privat) hanya ada di Mac pemilik: ~/.config/liliya/cadangan-age-key.txt
+#
+# Memulihkan (di Mac):
+#   rclone copy gdrive:Liliya-Cadangan/<berkas>.tar.gz.age .    (atau unduh dari Google Drive)
+#   age -d -i ~/.config/liliya/cadangan-age-key.txt <berkas>.tar.gz.age | tar xzf -
+set -euo pipefail
+APP=home/fazri/stb-gemini-assistant
+RECIPIENTS=/etc/liliya-cadangan/penerima.txt
+REMOTE="${CADANGAN_REMOTE:-gdrive:Liliya-Cadangan}"
+KEEP_DAYS="${CADANGAN_HARI:-90}"
+NAMA="liliya-$(date +%Y%m%d-%H%M).tar.gz.age"
+
+FILES=()
+for f in "$APP/config.yaml" "$APP/data/smart_home_db.json" "$APP/data/door_lock.json" etc/budi-cctv; do
+    [ -e "/$f" ] && FILES+=("$f")
+done
+[ -e "/$APP/config.yaml" ] || { echo "config.yaml tidak ditemukan" >&2; exit 1; }
+
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+tar -C / -czf - "${FILES[@]}" | age -R "$RECIPIENTS" -o "$TMP/$NAMA"
+rclone copy "$TMP/$NAMA" "$REMOTE" --checksum
+rclone delete "$REMOTE" --min-age "${KEEP_DAYS}d" --include "liliya-*.tar.gz.age"
+echo "Cadangan terkirim: $REMOTE/$NAMA ($(stat -c %s "$TMP/$NAMA") byte, ${#FILES[@]} bagian)"
