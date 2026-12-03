@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Warna dinding pada ilustrasi keluarga (latar di luar gambar pada ikon adaptif) -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="#0E6B57" />
+    <solid android:color="#969E9F" />
 </shape>
