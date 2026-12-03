@@ -15,6 +15,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.text.Editable;
 import android.text.TextUtils;
 import android.text.TextWatcher;
@@ -98,6 +99,12 @@ public class MainActivity extends Activity {
     private TextView infoView;
     private ScrollView scroll;
 
+    private AppUpdater updater;
+    private AppUpdater.Release pendingUpdate;
+    private LinearLayout updateBanner;
+    private TextView updateTitle, updateSub, updateBtn;
+    private boolean updating;
+
     private final List<JSONObject> docs = new ArrayList<>();
     private String filter = "";
     private String query = "";
@@ -117,11 +124,13 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         Access.deviceKey(this);     // buat kunci HP sekali, saat pertama dibuka
+        updater = new AppUpdater();
         root = new FrameLayout(this);
         root.setBackgroundColor(BG);
         root.setFitsSystemWindows(true);
         setContentView(root);
         buildScreen();
+        checkUpdate();
     }
 
     @Override
@@ -150,6 +159,8 @@ public class MainActivity extends Activity {
         LinearLayout inner = new LinearLayout(this);
         inner.setOrientation(LinearLayout.VERTICAL);
         inner.setPadding(dp(12), dp(6), dp(12), dp(100));
+        updateBanner = buildUpdateBanner();
+        inner.addView(updateBanner);
         infoView = text("", 14, MUTED, false);
         infoView.setGravity(Gravity.CENTER_HORIZONTAL);
         infoView.setPadding(0, dp(16), 0, 0);
@@ -212,7 +223,7 @@ public class MainActivity extends Activity {
         searchBtn.setOnClickListener(v -> toggleSearch());
         bar.addView(searchBtn);
         ImageView refreshBtn = iconButton(R.drawable.ic_refresh, "Muat ulang");
-        refreshBtn.setOnClickListener(v -> loadDocs());
+        refreshBtn.setOnClickListener(v -> { loadDocs(); checkUpdate(); });
         bar.addView(refreshBtn);
         return bar;
     }
@@ -594,8 +605,122 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         destroyed = true;
+        if (updater != null) updater.cleanup(this);
         thumbPool.shutdownNow();
         super.onDestroy();
+    }
+
+    // ---------------- Pembaruan aplikasi ----------------
+
+    private LinearLayout buildUpdateBanner() {
+        LinearLayout card = new LinearLayout(this);
+        card.setVisibility(View.GONE);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding(dp(14), dp(12), dp(14), dp(12));
+        card.setBackground(round(BLUE_SOFT, 16, Color.parseColor("#93C5FD")));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(4);
+        lp.bottomMargin = dp(8);
+        card.setLayoutParams(lp);
+
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        updateTitle = text("", 14, INK, true);
+        updateSub = text("", 12, MUTED, false);
+        updateSub.setPadding(0, dp(2), 0, 0);
+        texts.addView(updateTitle);
+        texts.addView(updateSub);
+        card.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+
+        updateBtn = text("Update", 13, Color.WHITE, true);
+        updateBtn.setPadding(dp(16), dp(8), dp(16), dp(8));
+        updateBtn.setBackground(round(BLUE, 999, 0));
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        bp.leftMargin = dp(10);
+        card.addView(updateBtn, bp);
+        updateBtn.setOnClickListener(v -> startUpdate());
+        return card;
+    }
+
+    private void checkUpdate() {
+        if (updater == null) return;
+        updater.checkAsync(this, appVersion(), rel -> runOnUiThread(() -> {
+            if (destroyed || rel == null) return;
+            pendingUpdate = rel;
+            updateTitle.setText("Versi baru v" + rel.version + " tersedia");
+            if (!updating) {
+                updateSub.setText("Ketuk Update untuk memperbarui Hafizh");
+                updateBtn.setText("Update");
+                updateBtn.setEnabled(true);
+            }
+            updateBanner.setVisibility(View.VISIBLE);
+        }));
+    }
+
+    private void startUpdate() {
+        if (updating || pendingUpdate == null || updater == null) return;
+        updating = true;
+        updateBtn.setEnabled(false);
+        updateBtn.setText("Mengunduh…");
+        updateSub.setText("Menyiapkan unduhan…");
+        updater.downloadAndInstall(this, pendingUpdate, new AppUpdater.InstallCallback() {
+            @Override
+            public void onNeedInstallPermission() {
+                runOnUiThread(() -> {
+                    if (destroyed) return;
+                    updating = false;
+                    resetUpdateBanner();
+                    new AlertDialog.Builder(MainActivity.this)
+                            .setTitle("Izinkan pemasangan aplikasi")
+                            .setMessage("Agar Hafizh bisa diperbarui langsung dari sini, aktifkan izin \"Pasang aplikasi tidak dikenal\" untuk Hafizh di setelan HP.")
+                            .setNegativeButton("Batal", null)
+                            .setPositiveButton("Buka Setelan", (d, w) -> {
+                                try {
+                                    startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                            Uri.parse("package:" + getPackageName())));
+                                } catch (ActivityNotFoundException e) {
+                                    Toast.makeText(MainActivity.this, "Tidak bisa membuka Setelan", Toast.LENGTH_SHORT).show();
+                                }
+                            })
+                            .show();
+                });
+            }
+
+            @Override
+            public void onProgress(int pct) {
+                runOnUiThread(() -> {
+                    if (destroyed || !updating) return;
+                    updateSub.setText(pct >= 0 ? "Mengunduh pembaruan… " + pct + "%" : "Mengunduh pembaruan…");
+                });
+            }
+
+            @Override
+            public void onPromptShown() {
+                runOnUiThread(() -> {
+                    if (destroyed) return;
+                    updateSub.setText("Konfirmasi pemasangan…");
+                    updateBtn.setText("Pasang");
+                });
+            }
+
+            @Override
+            public void onFinished(boolean success, String error) {
+                runOnUiThread(() -> {
+                    if (destroyed) return;
+                    updating = false;
+                    resetUpdateBanner();
+                    if (!success && error != null) {
+                        Toast.makeText(MainActivity.this, error, Toast.LENGTH_LONG).show();
+                    }
+                });
+            }
+        });
+    }
+
+    private void resetUpdateBanner() {
+        updateBtn.setEnabled(true);
+        updateBtn.setText("Update");
+        updateSub.setText("Ketuk Update untuk memperbarui Hafizh");
     }
 
     // ---------------- Bantuan ----------------
