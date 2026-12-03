@@ -1952,6 +1952,12 @@ const BudiHome = (() => {
 
         form.addEventListener('submit', e => { e.preventDefault(); start(input.value, hdBox.checked); });
         document.getElementById('btn-unduh-refresh').addEventListener('click', load);
+        // Editor video offline: hanya ada di aplikasi Android Liliya (diproses di HP, tidak diunggah)
+        const editBtn = document.getElementById('btn-video-editor');
+        if (editBtn && window.BudiAndroid && BudiAndroid.openVideoEditor) {
+            editBtn.hidden = false;
+            editBtn.addEventListener('click', () => BudiAndroid.openVideoEditor());
+        }
         if (navigator.clipboard && navigator.clipboard.readText) {
             pasteBtn.hidden = false;
             pasteBtn.addEventListener('click', async () => {

@@ -758,6 +758,12 @@ public class MainActivity extends Activity {
     // ---------------- Jembatan JavaScript ----------------
 
     private class Bridge {
+        /** Buka editor video offline (tombol "Edit Video" di tab Unduh). */
+        @JavascriptInterface
+        public void openVideoEditor() {
+            runOnUiThread(() -> startActivity(new Intent(MainActivity.this, VideoEditorActivity.class)));
+        }
+
         @JavascriptInterface
         public void startSpeech() { runOnUiThread(MainActivity.this::startSpeech); }
 
