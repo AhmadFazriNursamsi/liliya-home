@@ -453,6 +453,9 @@ async function openPdf(password) {
         cMapUrl: '/static/vendor/pdfjs/cmaps/',
         cMapPacked: true,
         standardFontDataUrl: '/static/vendor/pdfjs/standard_fonts/',
+        // Font standar yang tidak disematkan (Helvetica/Times/Courier) digambar dengan font bawaan pdf.js,
+        // bukan font HP: hasil sama di semua perangkat (diuji vs MuPDF; dengan font sistem Courier jadi tebal).
+        useSystemFonts: false,
     });
     task.onProgress = ({ loaded, total }) => {
         const bar = card.querySelector('.bar-progress span');
