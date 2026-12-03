@@ -286,3 +286,76 @@ def lock_pdf(path: str, password: str):
     with pikepdf.open(path) as pdf:
         pdf.save(tmp, encryption=pikepdf.Encryption(owner=password, user=password, R=6))
     os.replace(tmp, path)
+
+
+# ---------------------------------------------------------------- Gambar mini (beranda APK Hafizh)
+THUMB_WIDTH = 320
+
+
+def _thumb_from_image(src, out: str):
+    Image = _pil()
+    from PIL import ImageOps
+    with Image.open(src) as im:
+        im.seek(0)
+        im = ImageOps.exif_transpose(im)
+        im.thumbnail((THUMB_WIDTH, THUMB_WIDTH * 2))
+        if im.mode != "RGB":
+            im = im.convert("RGBA")
+            bg = Image.new("RGB", im.size, "white")
+            bg.paste(im, mask=im.getchannel("A"))
+            im = bg
+        tmp = out + ".tmp"
+        im.save(tmp, "JPEG", quality=80, optimize=True)
+        os.replace(tmp, out)
+
+
+def _epub_cover(path: str):
+    """Bytes gambar sampul EPUB (properties=cover-image, <meta name="cover">, atau gambar bernama cover)."""
+    with zipfile.ZipFile(path) as z:
+        _check_drm(z)
+        opf_path, manifest, _spine, meta = _opf(z)
+        opf = _text(_read(z, opf_path))
+        cover = next((p for p, (_i, mt, props) in manifest.items() if "cover-image" in props.split()), None)
+        if not cover:
+            m = re.search(r'<meta\b[^>]*name\s*=\s*"cover"[^>]*content\s*=\s*"([^"]+)"', opf) or \
+                re.search(r'<meta\b[^>]*content\s*=\s*"([^"]+)"[^>]*name\s*=\s*"cover"', opf)
+            if m:
+                cover = meta["by_id"].get(m.group(1))
+        if not cover:
+            cover = next((p for p, (_i, mt, _p) in manifest.items()
+                          if mt.startswith("image/") and "cover" in p.lower()), None)
+        if not cover or not manifest.get(cover, ("", "", ""))[1].startswith("image/") \
+                or manifest[cover][1] == "image/svg+xml":
+            return None
+        return _read(z, cover)
+
+
+def make_thumb(kind: str, folder: str, ext: str, out: str) -> bool:
+    """Gambar mini halaman pertama / foto / sampul buku. False bila tidak ada yang bisa digambar."""
+    import shutil
+    import subprocess
+    if kind == "image":
+        src = os.path.join(folder, f"source.{ext}") if ext in IMAGE_NATIVE else os.path.join(folder, "view.jpg")
+        _thumb_from_image(src, out)
+        return True
+    if kind == "epub":
+        data = _epub_cover(os.path.join(folder, "source.epub"))
+        if not data:
+            return False
+        _thumb_from_image(io.BytesIO(data), out)
+        return True
+    if kind in ("pdf", "word", "sheet", "slides"):
+        pdf = os.path.join(folder, "source.pdf" if ext == "pdf" else "view.pdf")
+        tool = shutil.which("pdftoppm")
+        if not tool or not os.path.exists(pdf):
+            return False
+        prefix = out + ".p"
+        proc = subprocess.run(["nice", "-n", "10", tool, "-f", "1", "-l", "1", "-singlefile", "-scale-to", str(THUMB_WIDTH),
+                               "-jpeg", "-jpegopt", "quality=80", pdf, prefix],
+                              capture_output=True, timeout=40)
+        if proc.returncode != 0 or not os.path.exists(prefix + ".jpg"):
+            return False                    # mis. PDF bersandi: tampilkan ikon gembok di APK
+        os.replace(prefix + ".jpg", out)
+        return True
+    return False
+

@@ -360,6 +360,7 @@ class DocsManager:
         self.lsar, self.unar = shutil.which("lsar"), shutil.which("unar")
         self._archive_pw = {}       # doc_id -> (kata sandi, kedaluwarsa); hanya di memori
         self._office_pw = {}        # doc_id -> (sandi Office, kedaluwarsa); hanya di memori, untuk mengunci PDF
+        self._thumb_lock = None     # pembuatan gambar mini satu per satu
         self._lock = None          # dibuat di event loop server (lihat _on_startup)
         self._tasks = {}
         os.makedirs(self.root, exist_ok=True)
@@ -381,6 +382,7 @@ class DocsManager:
         app.router.add_get(f"{p}/api/docs/{{id}}/original", g(self.handle_original))
         app.router.add_get(f"{p}/api/docs/{{id}}/text", g(self.handle_text))
         app.router.add_get(f"{p}/api/docs/{{id}}/image", g(self.handle_image))
+        app.router.add_get(f"{p}/api/docs/{{id}}/thumb", g(self.handle_thumb))
         app.router.add_get(f"{p}/api/docs/{{id}}/epub", g(self.handle_epub))
         app.router.add_get(f"{p}/api/docs/{{id}}/epub-asset", g(self.handle_epub_asset))
         app.router.add_get(f"{p}/api/docs/{{id}}/entries", g(self.handle_entries))
@@ -823,6 +825,30 @@ class DocsManager:
                                                "Content-Security-Policy": "sandbox",
                                                "Cache-Control": "private, max-age=604800"})
 
+    async def handle_thumb(self, request):
+        """Gambar mini untuk beranda APK: dibuat sekali (antrean sendiri, 1 per waktu), lalu disimpan."""
+        meta = self._get_or_404(request)
+        folder = self._dir(meta["id"])
+        out, none = os.path.join(folder, "thumb.jpg"), os.path.join(folder, "thumb.none")
+        if meta.get("status") != "ready" or meta.get("encrypted") or os.path.exists(none):
+            raise web.HTTPNotFound()
+        if not os.path.exists(out):
+            if self._thumb_lock is None:
+                self._thumb_lock = asyncio.Semaphore(1)
+            async with self._thumb_lock:
+                if not os.path.exists(out):
+                    try:
+                        ok = await asyncio.get_running_loop().run_in_executor(
+                            None, extra.make_thumb, meta["kind"], folder, meta["ext"], out)
+                    except Exception as e:
+                        print(f"[Docs] Gambar mini {meta['name']} gagal: {e}")
+                        ok = False
+                    if not ok:
+                        open(none, "w").close()
+                        raise web.HTTPNotFound()
+        return web.FileResponse(out, headers={"Content-Type": "image/jpeg", "X-Content-Type-Options": "nosniff",
+                                              "Cache-Control": "private, max-age=86400"})
+
     async def handle_epub(self, request):
         meta = self._get_or_404(request)
         if meta.get("kind") != "epub":
@@ -963,6 +989,11 @@ class DocsManager:
             if ok:
                 meta.update(status="ready", error=None, render=RENDER_VERSION)
                 print(f"[Docs] ✅ {meta['name']} siap ({meta['convert_seconds']} dtk)")
+                for stale in ("thumb.jpg", "thumb.none"):        # gambar mini lama tidak berlaku lagi
+                    try:
+                        os.unlink(os.path.join(self._dir(doc_id), stale))
+                    except OSError:
+                        pass
                 if meta.get("kind") in OFFICE_KINDS:
                     try:
                         await asyncio.get_running_loop().run_in_executor(None, self._check_fonts, meta)

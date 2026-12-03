@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="hafizh_green">#0E6B57</color>
-    <color name="hafizh_cream">#F6F1E7</color>
+    <color name="hafizh_blue">#1E40AF</color>
+    <color name="hafizh_bg">#F3F6FB</color>
 </resources>

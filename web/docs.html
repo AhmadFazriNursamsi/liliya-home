@@ -23,6 +23,20 @@
     --bar-h: 56px;
     --font: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
+/* APK Hafizh: biru (dari toga pada logo keluarga); Liliya tetap krem-peach */
+html.hafizh {
+    --bg: #EEF3FA; --surface: #FFFFFF; --border: #DCE6F3; --text: #0F1B33; --muted: #5B6B86;
+    --peach: #3B82F6; --peach-soft: #DBEAFE; --brown: #1E3A8A;
+}
+html.hafizh .bar { background: rgba(30, 64, 175, .97); border-bottom-color: #1E3A8A; color: #fff; }
+html.hafizh .bar .icon-btn { color: #fff; }
+html.hafizh .bar .icon-btn:active { background: rgba(255,255,255,.16); }
+html.hafizh .title small { color: #C7D7F5; }
+html.hafizh .controls { background: rgba(30, 58, 138, .92); }
+html.hafizh .btn.primary { color: #fff; }
+html.hafizh #textView a { color: #1D4ED8; }
+html.hafizh #textView blockquote { background: #EFF5FF; }
+html.hafizh .search input { background: #F5F8FD; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 15px/1.5 var(--font); -webkit-tap-highlight-color: transparent; }
 button { font: inherit; color: inherit; }
@@ -219,7 +233,11 @@ const API = HAFIZH ? '/hafizh/api/docs' : '/api/docs';
 const VIEW = HAFIZH ? '/hafizh/docs' : '/docs';
 const BRAND = HAFIZH ? 'Hafizh' : 'Liliya';
 document.title = `Dokumen · ${BRAND}`;
-if (HAFIZH) document.querySelector('link[rel="icon"]')?.remove();
+if (HAFIZH) {
+    document.querySelector('link[rel="icon"]')?.remove();
+    document.documentElement.classList.add('hafizh');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#1E40AF');
+}
 const KIND_LABEL = { word: 'Dokumen Word', sheet: 'Lembar kerja', slides: 'Presentasi', pdf: 'PDF', markdown: 'Markdown', text: 'Teks', archive: 'Arsip', image: 'Gambar', epub: 'Buku EPUB' };
 let officePassword = '';       // sandi Office yang baru diketik: langsung dipakai membuka PDF hasil (terkunci sandi yang sama)
 const params = new URLSearchParams(location.search);

@@ -84,7 +84,7 @@ public class DocumentActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         root = new FrameLayout(this);
-        root.setBackgroundColor(Color.parseColor("#F6F1E7"));
+        root.setBackgroundColor(Color.parseColor("#F3F6FB"));
         root.setFitsSystemWindows(true);
         setContentView(root);
 
@@ -273,19 +273,19 @@ public class DocumentActivity extends Activity {
         badge.setGravity(Gravity.CENTER);
         box.addView(badge, new LinearLayout.LayoutParams(dp(60), dp(60)));
 
-        nameView = text(17, "#1F2A26", true);
+        nameView = text(17, "#0F1B33", true);
         nameView.setPadding(0, dp(16), 0, dp(4));
         nameView.setMaxLines(2);
         nameView.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
         box.addView(nameView);
 
-        statusView = text(14, "#5E6B66", false);
+        statusView = text(14, "#5B6B86", false);
         box.addView(statusView);
 
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progress.setMax(100);
-        progress.setProgressTintList(android.content.res.ColorStateList.valueOf(Color.parseColor("#0E6B57")));
-        progress.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(Color.parseColor("#0E6B57")));
+        progress.setProgressTintList(android.content.res.ColorStateList.valueOf(Color.parseColor("#1E40AF")));
+        progress.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(Color.parseColor("#1E40AF")));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(10));
         lp.topMargin = dp(18);
         box.addView(progress, lp);
@@ -321,11 +321,11 @@ public class DocumentActivity extends Activity {
         Button b = new Button(this);
         b.setText(label);
         b.setAllCaps(false);
-        b.setTextColor(Color.parseColor("#1F2A26"));
+        b.setTextColor(Color.parseColor("#0F1B33"));
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(dp(999));
-        bg.setColor(Color.parseColor(primary ? "#CFE7DE" : "#FFFFFF"));
-        bg.setStroke(dp(1), Color.parseColor(primary ? "#CFE7DE" : "#D9D0BE"));
+        bg.setColor(Color.parseColor(primary ? "#DBEAFE" : "#FFFFFF"));
+        bg.setStroke(dp(1), Color.parseColor(primary ? "#BFD3F5" : "#D6E0EE"));
         b.setBackground(bg);
         b.setPadding(dp(20), 0, dp(20), 0);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44));
@@ -387,7 +387,7 @@ public class DocumentActivity extends Activity {
         s.setDomStorageEnabled(true);
         s.setSupportMultipleWindows(false);
         s.setUserAgentString(s.getUserAgentString() + " HafizhAndroid/" + appVersion());
-        webView.setBackgroundColor(Color.parseColor("#F6F1E7"));
+        webView.setBackgroundColor(Color.parseColor("#F3F6FB"));
         CookieManager.getInstance().setAcceptCookie(true);
         // Nama "LiliyaDoc" dipakai web/docs.html di server untuk tombol tutup: jangan diganti
         webView.addJavascriptInterface(new Bridge(), "LiliyaDoc");
