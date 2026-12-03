@@ -446,7 +446,8 @@ async function openPdf(password) {
     }
     await pdfjsReady;
     const task = pdfjsLib.getDocument({
-        url: `${API}/${encodeURIComponent(docId)}/pdf`,
+        // ?r= berubah saat dokumen dikonversi ulang (mis. font baru): PDF lama di cache HP tidak dipakai lagi
+        url: `${API}/${encodeURIComponent(docId)}/pdf?r=${meta.render || 1}`,
         withCredentials: true,
         password,
         cMapUrl: '/static/vendor/pdfjs/cmaps/',

@@ -310,7 +310,7 @@ class DocsManager:
     @staticmethod
     def _public(meta: dict) -> dict:
         return {k: meta.get(k) for k in ("id", "name", "ext", "kind", "size", "status", "error",
-                                          "created", "opened", "convert_seconds")}
+                                          "created", "opened", "convert_seconds", "render")}
 
     def _pdf_path(self, meta: dict) -> str:
         return os.path.join(self._dir(meta["id"]), "source.pdf" if meta["ext"] == "pdf" else "view.pdf")
