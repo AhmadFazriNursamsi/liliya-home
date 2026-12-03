@@ -63,6 +63,7 @@ public class DocumentActivity extends Activity {
     private static final Set<String> WORD = new HashSet<>(Arrays.asList("doc", "docx", "docm", "dot", "dotx", "odt", "ott", "rtf", "txt"));
     private static final Set<String> SHEET = new HashSet<>(Arrays.asList("xls", "xlsx", "xlsm", "xlsb", "ods", "csv", "tsv"));
     private static final Set<String> SLIDES = new HashSet<>(Arrays.asList("ppt", "pptx", "pptm", "pps", "ppsx", "odp"));
+    private static final Set<String> IMAGE = new HashSet<>(Arrays.asList("jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "heif", "tif", "tiff"));
 
     private FrameLayout root;
     private WebView webView;
@@ -340,6 +341,8 @@ public class DocumentActivity extends Activity {
         else if (SHEET.contains(e)) color = "#1E7145";
         else if (SLIDES.contains(e)) color = "#D04423";
         else if ("pdf".equals(e)) color = "#C9302C";
+        else if (IMAGE.contains(e)) color = "#0E7490";
+        else if ("epub".equals(e)) color = "#7C3AED";
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(Color.parseColor(color));
         bg.setCornerRadius(dp(16));

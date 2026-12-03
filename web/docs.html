@@ -45,6 +45,7 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .badge { flex: none; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; font-size: .62rem; font-weight: 800; letter-spacing: .02em; color: #fff; background: #8C8C8C; }
 .badge.word { background: #2B5797; } .badge.sheet { background: #1E7145; } .badge.slides { background: #D04423; } .badge.pdf { background: #C9302C; }
 .badge.markdown { background: #5B4B8A; } .badge.text { background: #4B5563; } .badge.archive { background: #A16207; }
+.badge.image { background: #0E7490; } .badge.epub { background: #7C3AED; }
 
 /* Bar pencarian */
 .search {
@@ -85,6 +86,25 @@ body.searching #viewerContainer { top: calc(var(--bar-h) + 53px + env(safe-area-
 #textView img { max-width: 100%; }
 #textView pre.plain { margin: 0; white-space: pre-wrap; word-break: break-word; background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(58,36,28,.10); }
 #textView pre.plain.code { white-space: pre; background: #2D211C; color: #FBEFE6; }
+
+/* Gambar: lebar mengikuti zoom (cubit / tombol), bisa digeser bila diperbesar */
+#textView.image-mode { max-width: none; padding: 12px 12px 104px; overflow-wrap: normal; }
+#textView.image-mode .img-wrap { width: calc(100% * var(--text-scale)); margin: 0 auto; }
+#textView.image-mode img { display: block; width: 100%; height: auto; border-radius: 6px; background:
+    repeating-conic-gradient(#EEE 0 25%, #FFF 0 50%) 0 0 / 16px 16px; box-shadow: 0 1px 3px rgba(58,36,28,.12), 0 8px 24px rgba(58,36,28,.10); }
+
+/* Buku EPUB */
+#textView.book .sheet { font-family: Georgia, 'Noto Serif', serif; line-height: 1.75; }
+#textView.book .book-head { text-align: center; margin-bottom: 18px; }
+#textView.book .book-head h1 { margin: 0 0 4px; font-size: 1.35em; }
+#textView.book .book-head p { margin: 0; color: var(--muted); }
+#textView.book details.toc { margin: 0 0 18px; padding: 10px 14px; border-radius: 12px; background: #FFF6EE; font-family: var(--font); }
+#textView.book details.toc summary { cursor: pointer; font-weight: 700; }
+#textView.book details.toc ol { margin: 8px 0 0; padding-left: 22px; }
+#textView.book details.toc a { text-decoration: none; }
+#textView.book section.bab { padding-top: 8px; }
+#textView.book section.bab + section.bab { margin-top: 28px; border-top: 1px dashed var(--border); padding-top: 22px; }
+#textView.book img, #textView.book svg { max-width: 100%; height: auto; }
 
 /* Arsip ZIP/RAR/7z: daftar isi */
 #archiveView { max-width: 760px; margin: 0 auto; padding: 12px 12px 40px; }
@@ -200,7 +220,8 @@ const VIEW = HAFIZH ? '/hafizh/docs' : '/docs';
 const BRAND = HAFIZH ? 'Hafizh' : 'Liliya';
 document.title = `Dokumen · ${BRAND}`;
 if (HAFIZH) document.querySelector('link[rel="icon"]')?.remove();
-const KIND_LABEL = { word: 'Dokumen Word', sheet: 'Lembar kerja', slides: 'Presentasi', pdf: 'PDF', markdown: 'Markdown', text: 'Teks', archive: 'Arsip' };
+const KIND_LABEL = { word: 'Dokumen Word', sheet: 'Lembar kerja', slides: 'Presentasi', pdf: 'PDF', markdown: 'Markdown', text: 'Teks', archive: 'Arsip', image: 'Gambar', epub: 'Buku EPUB' };
+let officePassword = '';       // sandi Office yang baru diketik: langsung dipakai membuka PDF hasil (terkunci sandi yang sama)
 const params = new URLSearchParams(location.search);
 const fromArchive = params.get('from') || '';
 const CODE_EXT = new Set(['json', 'xml', 'yaml', 'yml', 'ini', 'conf', 'cfg', 'env', 'html', 'htm', 'py', 'js', 'ts', 'java', 'kt', 'c', 'cpp', 'h', 'cs', 'php', 'go', 'rs', 'sh', 'bat', 'sql', 'css']);
@@ -288,8 +309,11 @@ async function poll() {
     renderMeta();
     if (meta.status === 'ready') {
         if (meta.kind === 'archive') return openArchive();
-        return (meta.kind === 'markdown' || meta.kind === 'text') ? openText() : openPdf();
+        if (meta.kind === 'image') return openImage();
+        if (meta.kind === 'epub') return openEpub();
+        return (meta.kind === 'markdown' || meta.kind === 'text') ? openText() : openPdf(officePassword || undefined);
     }
+    if (meta.status === 'locked') return askOfficePassword(false);
     if (meta.status === 'error') return showError(meta.error || 'Konversi gagal.', true);
     showConverting();
     setTimeout(poll, 1200);
@@ -394,6 +418,96 @@ function askArchivePassword(wrong) {
     });
 }
 
+// ---------- Office bersandi ----------
+function askOfficePassword(wrong, msg) {
+    showState(`${ICON.lock}<h1>Dokumen dikunci kata sandi</h1><p>${esc(msg || (wrong ? 'Kata sandi salah, coba lagi.' : 'Masukkan kata sandi untuk membuka dokumen ini. Hasilnya tetap terkunci dengan sandi yang sama.'))}</p>
+        <form class="pw" id="pw-form"><input type="password" id="pw" autocomplete="off" placeholder="Kata sandi" required><button class="btn primary">Buka</button></form>
+        <div class="actions">${originalLink()}</div>`);
+    const input = $('#pw');
+    input.focus();
+    $('#pw-form').addEventListener('submit', async e => {
+        e.preventDefault();
+        const pw = input.value;
+        showState('<div class="spinner"></div><h1>Membuka kunci…</h1>');
+        try {
+            await api(`${docBase}/password`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: pw }) });
+        } catch (err) {
+            if (err.message === 'login') return;
+            return err.status === 403 ? askOfficePassword(true) : askOfficePassword(false, err.message);
+        }
+        officePassword = pw;
+        waitStarted = Date.now();
+        poll();
+    });
+}
+
+// ---------- Gambar ----------
+function showTextView() {
+    $('#viewer').hidden = true;
+    $('#textView').hidden = false;
+    state.hidden = true;
+    container.hidden = false;
+    $('#pages').hidden = true;
+    document.querySelector('.controls .sep').hidden = true;
+    $('#controls').hidden = false;
+}
+
+function openImage() {
+    const view = $('#textView');
+    view.className = 'image-mode';
+    const wrap = document.createElement('div');
+    wrap.className = 'img-wrap';
+    const img = new Image();
+    img.alt = meta.name;
+    img.onload = () => showTextView();
+    img.onerror = () => showError('Gambar tidak bisa ditampilkan.', false);
+    img.src = `${docBase}/image?r=${meta.render || 1}`;
+    wrap.append(img);
+    view.replaceChildren(wrap);
+    showState(`<div class="spinner"></div><h1>Memuat gambar…</h1><p>${esc(meta.name)}</p>`);
+}
+
+// ---------- Buku EPUB ----------
+async function openEpub() {
+    showState(`<div class="spinner"></div><h1>Membuka buku…</h1><p>${esc(meta.name)}</p>`);
+    let book;
+    try {
+        book = await api(`${docBase}/epub`);
+    } catch (e) {
+        if (e.message === 'login') return;
+        return showError(e.message, false);
+    }
+    const assetPrefix = `${docBase}/epub-asset?`;
+    // Bersihkan isi buku: tanpa skrip, gaya, formulir, atau sumber dari luar (gambar hanya dari buku ini)
+    DOMPurify.addHook('afterSanitizeAttributes', n => {
+        if (n.tagName === 'A') {
+            const h = n.getAttribute('href') || '';
+            if (/^https?:|^mailto:/i.test(h)) { n.setAttribute('target', '_blank'); n.setAttribute('rel', 'noopener noreferrer'); }
+            else if (!h.startsWith('#')) n.removeAttribute('href');
+        }
+        for (const attr of ['src', 'xlink:href', 'href']) {
+            const v = n.getAttribute(attr);
+            if (v && n.tagName !== 'A' && !v.startsWith(assetPrefix)) n.removeAttribute(attr);
+        }
+    });
+    const clean = h => DOMPurify.sanitize(h, { FORBID_TAGS: ['style', 'link', 'form', 'input', 'button', 'textarea', 'select', 'iframe', 'object', 'embed', 'video', 'audio'], FORBID_ATTR: ['style'], ADD_ATTR: ['xlink:href'] });
+    const toc = book.chapters.filter(c => c.title);
+    const head = `<div class="book-head"><h1>${esc(book.title || meta.name)}</h1>${book.author ? `<p>${esc(book.author)}</p>` : ''}</div>`;
+    const tocHtml = toc.length > 1 ? `<details class="toc"><summary>Daftar isi (${toc.length})</summary><ol>${toc.map(c => `<li><a href="#bab-${c.i}">${esc(c.title)}</a></li>`).join('')}</ol></details>` : '';
+    const body = book.chapters.map(c => `<section class="bab" id="bab-${c.i}">${clean(c.html)}</section>`).join('');
+    const view = $('#textView');
+    view.className = 'book';
+    view.innerHTML = `<div class="sheet">${head}${tocHtml}${body}</div>`;
+    view.addEventListener('click', e => {
+        const a = e.target.closest('a[href^="#bab-"]');
+        if (!a) return;
+        e.preventDefault();
+        const t = document.getElementById(a.getAttribute('href').slice(1));
+        if (t) container.scrollTo({ top: t.offsetTop - 8, behavior: 'smooth' });
+    });
+    showTextView();
+}
+
 // ---------- Markdown & teks ----------
 async function openText() {
     let src;
@@ -426,7 +540,8 @@ async function openText() {
 }
 
 function setTextScale(s) {
-    textScale = Math.min(2.5, Math.max(0.6, s));
+    const imageMode = $('#textView').classList.contains('image-mode');
+    textScale = Math.min(imageMode ? 8 : 2.5, Math.max(imageMode ? 1 : 0.6, s));
     $('#textView').style.setProperty('--text-scale', textScale);
 }
 
@@ -540,7 +655,14 @@ container.addEventListener('touchend', e => { if (e.touches.length < 2) pinch = 
 
 let lastTap = 0;
 container.addEventListener('touchend', e => {
-    if (e.touches.length || e.changedTouches.length !== 1 || !pdfViewer) return;
+    if (e.touches.length || e.changedTouches.length !== 1) return;
+    if (!$('#textView').hidden && $('#textView').classList.contains('image-mode')) {
+        const now = Date.now();
+        if (now - lastTap < 280) { e.preventDefault(); setTextScale(textScale > 1.05 ? 1 : 2.5); lastTap = 0; }
+        else lastTap = now;
+        return;
+    }
+    if (!pdfViewer) return;
     const now = Date.now(), t = e.changedTouches[0];
     if (now - lastTap < 280) {
         e.preventDefault();

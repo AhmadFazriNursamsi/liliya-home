@@ -68,6 +68,15 @@
                 <data android:mimeType="application/x-rar-compressed" />
                 <data android:mimeType="application/x-rar" />
                 <data android:mimeType="application/x-7z-compressed" />
+                <data android:mimeType="application/epub+zip" />
+                <data android:mimeType="image/jpeg" />
+                <data android:mimeType="image/png" />
+                <data android:mimeType="image/gif" />
+                <data android:mimeType="image/webp" />
+                <data android:mimeType="image/bmp" />
+                <data android:mimeType="image/heic" />
+                <data android:mimeType="image/heif" />
+                <data android:mimeType="image/tiff" />
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>
             <intent-filter>
@@ -104,6 +113,15 @@
                 <data android:mimeType="application/x-rar-compressed" />
                 <data android:mimeType="application/x-rar" />
                 <data android:mimeType="application/x-7z-compressed" />
+                <data android:mimeType="application/epub+zip" />
+                <data android:mimeType="image/jpeg" />
+                <data android:mimeType="image/png" />
+                <data android:mimeType="image/gif" />
+                <data android:mimeType="image/webp" />
+                <data android:mimeType="image/bmp" />
+                <data android:mimeType="image/heic" />
+                <data android:mimeType="image/heif" />
+                <data android:mimeType="image/tiff" />
             </intent-filter>
         </activity>
 

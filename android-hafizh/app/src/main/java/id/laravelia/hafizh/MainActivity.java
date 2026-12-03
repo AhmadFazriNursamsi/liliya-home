@@ -54,6 +54,7 @@ public class MainActivity extends Activity {
             "application/vnd.oasis.opendocument.presentation",
             "application/rtf", "text/*",
             "application/zip", "application/vnd.rar", "application/x-rar-compressed", "application/x-7z-compressed",
+            "application/epub+zip", "image/*",
             "application/octet-stream",
     };
 
@@ -96,7 +97,7 @@ public class MainActivity extends Activity {
 
         TextView title = text("Hafizh", 30, "#0E6B57", true);
         col.addView(title);
-        TextView sub = text("Buka Word, Excel, PowerPoint & PDF tanpa iklan", 15, "#5E6B66", false);
+        TextView sub = text("Buka Word, Excel, PowerPoint, PDF, gambar & EPUB tanpa iklan", 15, "#5E6B66", false);
         sub.setPadding(0, dp(2), 0, dp(20));
         col.addView(sub);
 
@@ -347,6 +348,8 @@ public class MainActivity extends Activity {
             case "slides": return "#D04423";
             case "pdf": return "#C9302C";
             case "archive": return "#7A5C2E";
+            case "image": return "#0E7490";
+            case "epub": return "#7C3AED";
             default: return "#6B7570";
         }
     }
@@ -360,6 +363,8 @@ public class MainActivity extends Activity {
             case "markdown": return "Markdown";
             case "text": return "Teks";
             case "archive": return "Arsip";
+            case "image": return "Gambar";
+            case "epub": return "Buku EPUB";
             default: return "Dokumen";
         }
     }

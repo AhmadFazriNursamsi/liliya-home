@@ -30,6 +30,8 @@ from urllib.parse import quote, unquote
 
 from aiohttp import web
 
+from core import docs_extra as extra
+
 # pdf.js dimuat sebagai ES module: browser menolak .mjs yang dikirim sebagai application/octet-stream
 mimetypes.add_type("text/javascript", ".mjs")
 
@@ -40,9 +42,12 @@ MARKDOWN = {"md", "markdown", "mdown", "mkd"}
 TEXT = {"txt", "log", "json", "xml", "yaml", "yml", "ini", "conf", "cfg", "env", "srt", "vtt", "html", "htm",
         "py", "js", "ts", "java", "kt", "c", "cpp", "h", "cs", "php", "go", "rs", "sh", "bat", "sql", "css"}
 ARCHIVE = {"zip", "rar", "7z"}
-SUPPORTED = WRITER | CALC | IMPRESS | MARKDOWN | TEXT | ARCHIVE | {"pdf"}
-NO_CONVERT = MARKDOWN | TEXT | ARCHIVE | {"pdf"}
-IMAGE_EXT = {"jpg", "jpeg", "png", "gif", "webp", "bmp"}   # tanpa SVG: bisa berisi skrip
+IMAGE = extra.IMAGE_NATIVE | extra.IMAGE_CONVERT            # tanpa SVG: bisa berisi skrip
+EPUB = {"epub"}
+SUPPORTED = WRITER | CALC | IMPRESS | MARKDOWN | TEXT | ARCHIVE | IMAGE | EPUB | {"pdf"}
+NO_CONVERT = MARKDOWN | TEXT | ARCHIVE | extra.IMAGE_NATIVE | EPUB | {"pdf"}
+IMAGE_EXT = extra.IMAGE_NATIVE                               # gambar di dalam arsip: ditampilkan langsung
+OFFICE_PASSWORD_TTL = 1800
 MAX_ARCHIVE_ENTRIES = 3000
 ARCHIVE_PASSWORD_TTL = 1800
 MAX_TEXT_BYTES = 5 * 1024 * 1024
@@ -77,6 +82,15 @@ MIME_EXT = {
     "application/xml": "xml",
     "text/xml": "xml",
     "text/html": "html",
+    "application/epub+zip": "epub",
+    "image/jpeg": "jpg",
+    "image/png": "png",
+    "image/gif": "gif",
+    "image/webp": "webp",
+    "image/bmp": "bmp",
+    "image/heic": "heic",
+    "image/heif": "heif",
+    "image/tiff": "tif",
     "application/zip": "zip",
     "application/x-zip-compressed": "zip",
     "application/vnd.rar": "rar",
@@ -248,6 +262,10 @@ def _kind(ext: str) -> str:
         return "text"
     if ext in ARCHIVE:
         return "archive"
+    if ext in IMAGE:
+        return "image"
+    if ext in EPUB:
+        return "epub"
     return "pdf"
 
 
@@ -265,7 +283,23 @@ def _sniff_ext(head: bytes) -> str:
         return "doc"
     if head.startswith(b"{\\rtf"):
         return "rtf"
+    if head.startswith(b"\xff\xd8\xff"):
+        return "jpg"
+    if head.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "png"
+    if head.startswith((b"GIF87a", b"GIF89a")):
+        return "gif"
+    if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        return "webp"
+    if head[4:12] in (b"ftypheic", b"ftypheix", b"ftypmif1", b"ftypmsf1", b"ftyphevc"):
+        return "heic"
+    if head.startswith((b"II*\x00", b"MM\x00*")):
+        return "tif"
+    if head.startswith(b"BM") and len(head) > 26 and head[14] in (12, 40, 56, 108, 124):
+        return "bmp"
     if head.startswith(b"PK\x03\x04"):
+        if head[30:58] == b"mimetypeapplication/epub+zip":
+            return "epub"
         if b"word/" in head:
             return "docx"
         if b"xl/" in head:
@@ -325,6 +359,7 @@ class DocsManager:
         self.soffice = cfg.get("soffice") or shutil.which("soffice") or shutil.which("libreoffice")
         self.lsar, self.unar = shutil.which("lsar"), shutil.which("unar")
         self._archive_pw = {}       # doc_id -> (kata sandi, kedaluwarsa); hanya di memori
+        self._office_pw = {}        # doc_id -> (sandi Office, kedaluwarsa); hanya di memori, untuk mengunci PDF
         self._lock = None          # dibuat di event loop server (lihat _on_startup)
         self._tasks = {}
         os.makedirs(self.root, exist_ok=True)
@@ -345,6 +380,9 @@ class DocsManager:
         app.router.add_get(f"{p}/api/docs/{{id}}/pdf", g(self.handle_pdf))
         app.router.add_get(f"{p}/api/docs/{{id}}/original", g(self.handle_original))
         app.router.add_get(f"{p}/api/docs/{{id}}/text", g(self.handle_text))
+        app.router.add_get(f"{p}/api/docs/{{id}}/image", g(self.handle_image))
+        app.router.add_get(f"{p}/api/docs/{{id}}/epub", g(self.handle_epub))
+        app.router.add_get(f"{p}/api/docs/{{id}}/epub-asset", g(self.handle_epub_asset))
         app.router.add_get(f"{p}/api/docs/{{id}}/entries", g(self.handle_entries))
         app.router.add_post(f"{p}/api/docs/{{id}}/password", g(self.handle_password))
         app.router.add_post(f"{p}/api/docs/{{id}}/entries/{{index}}/open", g(self.handle_entry_open))
@@ -395,8 +433,17 @@ class DocsManager:
         # Hasil konversi versi lama (mis. sebelum font pengganti dipasang): konversi ulang.
         redo = 0
         for meta in self._all_meta():
+            if meta.get("encrypted") and meta.get("status") == "converting":
+                meta.update(status="locked")    # sandi hilang saat layanan dimulai ulang: minta lagi
+                self._save(meta)
+                for leftover in ("terbuka." + meta["ext"],):
+                    try:
+                        os.unlink(os.path.join(self._dir(meta["id"]), leftover))
+                    except OSError:
+                        pass
+                continue
             if (meta.get("status") == "ready" and meta.get("kind") in OFFICE_KINDS
-                    and meta.get("render", 1) < RENDER_VERSION):
+                    and not meta.get("encrypted") and meta.get("render", 1) < RENDER_VERSION):
                 meta.update(status="converting", error=None)
                 self._save(meta)
                 redo += 1
@@ -526,13 +573,16 @@ class DocsManager:
             os.unlink(tmp)
             label = f".{ext}" if ext else "ini"
             return web.json_response({"error": f"Jenis file {label} belum didukung. Yang bisa dibuka: "
-                                               "Word, Excel, PowerPoint, OpenDocument, RTF, CSV, PDF, "
-                                               "Markdown, teks, kode, ZIP, RAR, dan 7z."},
+                                               "Word, Excel, PowerPoint, OpenDocument, RTF, CSV, PDF, gambar, "
+                                               "EPUB, Markdown, teks, kode, ZIP, RAR, dan 7z."},
                                      status=415)
+        if ext in IMAGE and not extra.image_ok(tmp):
+            os.unlink(tmp)
+            return web.json_response({"error": "Gambar rusak atau formatnya tidak dikenali."}, status=415)
         if ext in TEXT | MARKDOWN and size > MAX_TEXT_BYTES:
             os.unlink(tmp)
             return web.json_response({"error": "File teks terlalu besar untuk ditampilkan (maksimal 5 MB)"}, status=413)
-        if ext not in NO_CONVERT and not self.soffice:
+        if ext not in NO_CONVERT | IMAGE and not self.soffice:
             os.unlink(tmp)
             return web.json_response({"error": "LibreOffice belum terpasang di STB, jadi baru PDF yang bisa dibuka."},
                                      status=503)
@@ -556,7 +606,9 @@ class DocsManager:
         if owner:
             meta["owner"] = owner
         if ext in NO_CONVERT:
-            meta["status"] = "ready"        # PDF, Markdown, teks & arsip ditampilkan apa adanya, tanpa konversi
+            meta["status"] = "ready"        # PDF, gambar, EPUB, Markdown, teks & arsip ditampilkan apa adanya
+        elif ext in extra.OOXML_OR_OLE and extra.office_encrypted(os.path.join(self._dir(doc_id), f"source.{ext}")):
+            meta.update(status="locked", encrypted=True)    # penampil meminta sandi dulu
         self._save(meta)
         if meta["status"] == "converting":
             self._schedule(doc_id)
@@ -578,7 +630,10 @@ class DocsManager:
 
     async def handle_retry(self, request):
         meta = self._get_or_404(request)
-        if meta.get("status") == "error":
+        if meta.get("status") == "error" and meta.get("encrypted"):
+            meta.update(status="locked", error=None)        # salinan terbuka sudah dihapus: minta sandi lagi
+            self._save(meta)
+        elif meta.get("status") == "error":
             meta.update(status="converting", error=None)
             self._save(meta)
             self._schedule(meta["id"])
@@ -703,6 +758,9 @@ class DocsManager:
         return web.json_response(listing, headers={"Cache-Control": "no-store"})
 
     async def handle_password(self, request):
+        meta = self._get_or_404(request)
+        if meta.get("status") == "locked":
+            return await self._unlock_office(request, meta)
         meta, path = self._archive_path(request)
         body = await request.json()
         password = str((body or {}).get("password", ""))[:256]
@@ -727,6 +785,75 @@ class DocsManager:
                     os.unlink(tmp)
         self._archive_pw[meta["id"]] = (password, time.time() + ARCHIVE_PASSWORD_TTL)
         return web.json_response({"status": "ok"})
+
+    async def _unlock_office(self, request, meta):
+        body = await request.json()
+        password = str((body or {}).get("password", ""))[:256]
+        if not password:
+            return web.json_response({"error": "Kata sandi kosong"}, status=400)
+        folder = self._dir(meta["id"])
+        src = os.path.join(folder, f"source.{meta['ext']}")
+        dst = os.path.join(folder, f"terbuka.{meta['ext']}")
+        try:
+            ok = await asyncio.get_running_loop().run_in_executor(None, extra.office_decrypt, src, password, dst)
+        except Exception as e:
+            print(f"[Docs] Gagal membuka kunci {meta['name']}: {e}")
+            return web.json_response({"error": "Jenis enkripsi dokumen ini belum didukung."}, status=422)
+        if not ok:
+            await asyncio.sleep(0.8)        # perlambat tebak-tebakan sandi
+            return web.json_response({"error": "Kata sandi salah"}, status=403)
+        self._office_pw[meta["id"]] = (password, time.time() + OFFICE_PASSWORD_TTL)
+        meta.update(status="converting", error=None)
+        self._save(meta)
+        self._schedule(meta["id"])
+        return web.json_response({"status": "ok"})
+
+    async def handle_image(self, request):
+        meta = self._get_or_404(request)
+        if meta.get("kind") != "image":
+            return web.json_response({"error": "Bukan gambar"}, status=409)
+        folder = self._dir(meta["id"])
+        if meta["ext"] in extra.IMAGE_NATIVE:
+            path, ctype = os.path.join(folder, f"source.{meta['ext']}"), extra.IMAGE_MIME[meta["ext"]]
+        else:
+            path, ctype = os.path.join(folder, "view.jpg"), "image/jpeg"
+        if meta.get("status") != "ready" or not os.path.exists(path):
+            return web.json_response({"error": "Gambar belum siap"}, status=409)
+        return web.FileResponse(path, headers={"Content-Type": ctype, "X-Content-Type-Options": "nosniff",
+                                               "Content-Security-Policy": "sandbox",
+                                               "Cache-Control": "private, max-age=604800"})
+
+    async def handle_epub(self, request):
+        meta = self._get_or_404(request)
+        if meta.get("kind") != "epub":
+            return web.json_response({"error": "Bukan EPUB"}, status=409)
+        path = os.path.join(self._dir(meta["id"]), "source.epub")
+        asset = f"{self.prefix}/api/docs/{meta['id']}/epub-asset"
+        try:
+            book = await asyncio.get_running_loop().run_in_executor(None, extra.epub_book, path, asset)
+        except extra.EpubError as e:
+            return web.json_response({"error": str(e)}, status=422)
+        except Exception as e:
+            print(f"[Docs] EPUB {meta['name']} gagal dibaca: {e}")
+            return web.json_response({"error": "Berkas EPUB rusak atau formatnya tidak dikenali."}, status=422)
+        return web.json_response(book, headers={"Cache-Control": "private, no-store"})
+
+    async def handle_epub_asset(self, request):
+        meta = self._get_or_404(request)
+        if meta.get("kind") != "epub":
+            raise web.HTTPNotFound()
+        path = os.path.join(self._dir(meta["id"]), "source.epub")
+        member = request.query.get("p", "")
+        try:
+            res = await asyncio.get_running_loop().run_in_executor(None, extra.epub_asset, path, member)
+        except Exception:
+            res = None
+        if not res:
+            raise web.HTTPNotFound()
+        data, ctype = res
+        return web.Response(body=data, headers={"Content-Type": ctype, "X-Content-Type-Options": "nosniff",
+                                                "Content-Security-Policy": "sandbox",
+                                                "Cache-Control": "private, max-age=604800"})
 
     async def handle_entry_open(self, request):
         meta, path, entry = await self._entry(request)
@@ -825,7 +952,10 @@ class DocsManager:
             if not meta or meta.get("status") != "converting":
                 return
             started = time.time()
-            ok, err = await asyncio.get_running_loop().run_in_executor(None, self._run_soffice, meta)
+            if meta.get("kind") == "image":
+                ok, err = await asyncio.get_running_loop().run_in_executor(None, self._run_image, meta)
+            else:
+                ok, err = await asyncio.get_running_loop().run_in_executor(None, self._run_soffice, meta)
             meta = self._load(doc_id)
             if not meta:            # dihapus saat sedang dikonversi
                 return
@@ -833,18 +963,35 @@ class DocsManager:
             if ok:
                 meta.update(status="ready", error=None, render=RENDER_VERSION)
                 print(f"[Docs] ✅ {meta['name']} siap ({meta['convert_seconds']} dtk)")
-                try:
-                    await asyncio.get_running_loop().run_in_executor(None, self._check_fonts, meta)
-                except Exception as e:
-                    print(f"[Docs Warning] Pemeriksaan font gagal: {e}")
+                if meta.get("kind") in OFFICE_KINDS:
+                    try:
+                        await asyncio.get_running_loop().run_in_executor(None, self._check_fonts, meta)
+                    except Exception as e:
+                        print(f"[Docs Warning] Pemeriksaan font gagal: {e}")
             else:
                 meta.update(status="error", error=err)
                 print(f"[Docs] ❌ {meta['name']} gagal: {err}")
+            if meta.get("encrypted"):
+                self._office_pw.pop(doc_id, None)
+                try:
+                    os.unlink(os.path.join(self._dir(doc_id), f"terbuka.{meta['ext']}"))
+                except OSError:
+                    pass
             self._save(meta)
+
+    def _run_image(self, meta: dict):
+        folder = self._dir(meta["id"])
+        try:
+            extra.convert_image(os.path.join(folder, f"source.{meta['ext']}"), os.path.join(folder, "view.jpg"))
+            return True, None
+        except Exception as e:
+            print(f"[Docs] Gambar {meta['name']} gagal diubah: {e}")
+            return False, "Gambar ini tidak bisa dibuka. Coba unduh file aslinya."
 
     def _check_fonts(self, meta: dict):
         """Catat font dokumen yang belum punya pengganti di STB (nama font saja)."""
-        src = os.path.join(self._dir(meta["id"]), f"source.{meta['ext']}")
+        name = f"terbuka.{meta['ext']}" if meta.get("encrypted") else f"source.{meta['ext']}"
+        src = os.path.join(self._dir(meta["id"]), name)
         fonts, embedded = _document_fonts(src)
         cache = getattr(self, "_fc_cache", None)
         if cache is None:
@@ -909,6 +1056,13 @@ class DocsManager:
     def _run_soffice(self, meta: dict):
         folder = self._dir(meta["id"])
         src = os.path.join(folder, f"source.{meta['ext']}")
+        password = None
+        if meta.get("encrypted"):
+            pw, until = self._office_pw.get(meta["id"], ("", 0))
+            src = os.path.join(folder, f"terbuka.{meta['ext']}")
+            if not pw or until < time.time() or not os.path.exists(src):
+                return False, "Masukkan kata sandi dokumen lagi."
+            password = pw
         out = os.path.join(folder, "out")
         shutil.rmtree(out, ignore_errors=True)
         os.makedirs(out)
@@ -942,8 +1096,16 @@ class DocsManager:
                 return False, f"Konversi terlalu lama (lebih dari {self.timeout // 60} menit). Coba unduh file aslinya."
             pdfs = [f for f in os.listdir(out) if f.lower().endswith(".pdf")]
             if pdfs:
-                os.replace(os.path.join(out, pdfs[0]), os.path.join(folder, "view.pdf"))
+                view = os.path.join(folder, "view.pdf")
+                os.replace(os.path.join(out, pdfs[0]), view)
                 shutil.rmtree(out, ignore_errors=True)
+                if password:
+                    try:
+                        extra.lock_pdf(view, password)     # hasil tetap terkunci dengan sandi yang sama
+                    except Exception as e:
+                        os.unlink(view)
+                        print(f"[Docs] Gagal mengunci PDF {meta['name']}: {e}")
+                        return False, "Dokumen terbuka, tetapi hasilnya gagal dikunci kembali. Coba lagi."
                 return True, None
             text = (log or b"").decode("utf-8", "replace").strip()
             # Profil LibreOffice rusak (mis. listrik padam saat konversi): buat ulang lalu coba sekali lagi

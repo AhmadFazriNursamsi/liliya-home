@@ -15,3 +15,7 @@ pytapo>=3.4.30
 python-dotenv>=1.0.0
 pygame>=2.5.0
 tinytuya>=1.20.0
+# Penampil dokumen: Office bersandi, kunci ulang PDF hasil, foto iPhone (HEIC)
+msoffcrypto-tool>=5.4
+pikepdf>=9.0
+pillow-heif>=0.18
