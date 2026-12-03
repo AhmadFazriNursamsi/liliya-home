@@ -438,8 +438,12 @@ public class VideoEditorActivity extends Activity {
             barView.setOnClickListener(v -> { selText = idx; selClip = -1; renderTimeline(); renderToolbar(); });
             textLane.addView(barView, lp);
         }
+        if (texts.isEmpty() && width > 0) textLane.addView(laneChip("＋ Tambah teks", TEXT_LANE, v -> addTextAtPlayhead()),
+                new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
         musicLane.removeAllViews();
         musicLane.setMinimumWidth(width);
+        if (musicUri == null && width > 0) musicLane.addView(laneChip("＋ Tambah musik", MUSIC_LANE, v -> pickMusic()),
+                new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
         if (musicUri != null && width > 0) {
             TextView mb = text("♪  " + musicName, 11, Color.WHITE, true);
             mb.setSingleLine(true);
@@ -453,6 +457,25 @@ public class VideoEditorActivity extends Activity {
         if (clips.isEmpty()) hint.setText("");
         else if (selClip < 0 && selText < 0)
             hint.setText("Geser garis waktu untuk mencari posisi · Ketuk klip untuk memotong/membelah");
+    }
+
+    /** Tombol pintas bergaris tepi (jalur teks/musik yang masih kosong). */
+    private TextView laneChip(String label, int color, View.OnClickListener l) {
+        TextView t = text(label, 11, color, true);
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        t.setPadding(dp(10), 0, dp(10), 0);
+        GradientDrawable bg = roundBg(Color.TRANSPARENT, 6);
+        bg.setStroke(dp(1), color);
+        t.setBackground(bg);
+        t.setOnClickListener(l);
+        return t;
+    }
+
+    private void addTextAtPlayhead() {
+        TextItem t = new TextItem();
+        t.startMs = Math.min(globalPos, Math.max(0, totalMs() - 1000));
+        t.endMs = Math.min(totalMs(), t.startMs + 3000);
+        textDialog(t, true);
     }
 
     private View clipBlock(int i) {
@@ -513,7 +536,7 @@ public class VideoEditorActivity extends Activity {
             if (c.image) tool("⏱", "Durasi", v -> trimDialog(i));
             else {
                 tool("✂️", "Potong", v -> trimDialog(i));
-                tool("⫿", "Belah", v -> splitAtPlayhead(i));
+                tool("➗", "Belah", v -> splitAtPlayhead(i));
             }
             tool("⬅️", "Geser kiri", v -> move(i, -1));
             tool("➡️", "Geser kanan", v -> move(i, 1));
@@ -534,12 +557,7 @@ public class VideoEditorActivity extends Activity {
             tool("✔️", "Selesai", v -> { selText = -1; renderTimeline(); renderToolbar(); });
         } else {
             tool("➕", "Tambah klip", v -> pickClips());
-            tool("🔤", "Teks", v -> {
-                TextItem t = new TextItem();
-                t.startMs = Math.min(globalPos, Math.max(0, totalMs() - 1000));
-                t.endMs = Math.min(totalMs(), t.startMs + 3000);
-                textDialog(t, true);
-            });
+            tool("🔤", "Teks", v -> addTextAtPlayhead());
             tool("🎵", musicUri == null ? "Musik" : "Ganti musik", v -> { if (musicUri == null) pickMusic(); else musicDialog(); });
             tool("🔊", "Volume", v -> volumeDialog());
         }
@@ -1142,16 +1160,34 @@ public class VideoEditorActivity extends Activity {
     }
 
     private Composition buildComposition(int w, int h) {
+        // Efek video dipasang PER KLIP: efek video di tingkat Composition diabaikan Media3 1.4
+        // (terbukti di HP: teks tidak muncul di hasil). Ukuran keluaran sama untuk semua klip.
         List<EditedMediaItem> items = new ArrayList<>();
+        int maxChars = w < h ? 22 : 38;
+        long clipStartMs = 0;
         for (Clip c : clips) {
             MediaItem mi = c.image
                     ? new MediaItem.Builder().setUri(c.uri).setImageDurationMs(c.length()).build()
                     : clippedItem(c);
             EditedMediaItem.Builder b = new EditedMediaItem.Builder(mi);
             if (c.image) b.setFrameRate(30);
+            List<Effect> videoEffects = new ArrayList<>();
+            videoEffects.add(Presentation.createForWidthAndHeight(w, h, Presentation.LAYOUT_SCALE_TO_FIT));
+            ImmutableList.Builder<TextureOverlay> overlays = ImmutableList.builder();
+            int n = 0;
+            for (TextItem t : texts) {
+                if (t.endMs > clipStartMs && t.startMs < clipStartMs + c.length()) {
+                    overlays.add(new TimedText(t, wrap(t.text, maxChars), h, clipStartMs));
+                    n++;
+                }
+            }
+            if (n > 0) videoEffects.add(new OverlayEffect(overlays.build()));
+            List<AudioProcessor> audio = Math.abs(videoVolume - 1f) > 0.001f && videoVolume > 0.001f
+                    ? volume(videoVolume) : Collections.emptyList();
+            b.setEffects(new Effects(audio, videoEffects));
             if (videoVolume <= 0.001f) b.setRemoveAudio(true);
-            else if (Math.abs(videoVolume - 1f) > 0.001f) b.setEffects(new Effects(volume(videoVolume), Collections.emptyList()));
             items.add(b.build());
+            clipStartMs += c.length();
         }
         List<EditedMediaItemSequence> seqs = new ArrayList<>();
         seqs.add(new EditedMediaItemSequence(items));
@@ -1162,30 +1198,28 @@ public class VideoEditorActivity extends Activity {
                     .build();
             seqs.add(new EditedMediaItemSequence(Collections.singletonList(music), /* isLooping= */ true));
         }
-        List<Effect> videoEffects = new ArrayList<>();
-        videoEffects.add(Presentation.createForWidthAndHeight(w, h, Presentation.LAYOUT_SCALE_TO_FIT));
-        if (!texts.isEmpty()) {
-            ImmutableList.Builder<TextureOverlay> overlays = ImmutableList.builder();
-            int maxChars = w < h ? 22 : 38;
-            for (TextItem t : texts) overlays.add(new TimedText(t, wrap(t.text, maxChars), h));
-            videoEffects.add(new OverlayEffect(overlays.build()));
-        }
         return new Composition.Builder(seqs)
-                .setEffects(new Effects(Collections.emptyList(), videoEffects))
                 // Foto & video tanpa suara tetap diberi trek suara (hening) agar bisa digabung dan dicampur musik
                 .experimentalSetForceAudioTrack(true)
                 .build();
     }
 
-    /** Teks yang hanya tampil di rentang waktunya (waktu = posisi di video hasil). */
+    /**
+     * Teks pada satu klip yang hanya tampil di rentang waktunya (waktu = posisi di video hasil).
+     * Stempel waktu bingkai yang diterima efek per klip bisa mulai dari 0, dari posisi klip di video, atau
+     * dari titik potong sumber (berbeda antar versi Media3). Karena itu waktu dihitung dari bingkai PERTAMA
+     * klip: posisi di video = awal klip + (stempel - stempel bingkai pertama).
+     */
     private static final class TimedText extends TextOverlay {
         private final SpannableString text, blank = new SpannableString(" ");
-        private final long startUs, endUs;
+        private final long startUs, endUs, clipStartUs;
+        private long baseUs = Long.MIN_VALUE;
         private final OverlaySettings settings;
 
-        TimedText(TextItem t, String wrapped, int frameHeight) {
+        TimedText(TextItem t, String wrapped, int frameHeight, long clipStartMs) {
             startUs = t.startMs * 1000;
             endUs = t.endMs * 1000;
+            clipStartUs = clipStartMs * 1000;
             text = new SpannableString(wrapped);
             int n = wrapped.length();
             text.setSpan(new ForegroundColorSpan(TEXT_COLORS[t.color]), 0, n, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -1198,7 +1232,9 @@ public class VideoEditorActivity extends Activity {
 
         @Override
         public SpannableString getText(long presentationTimeUs) {
-            return presentationTimeUs >= startUs && presentationTimeUs < endUs ? text : blank;
+            if (baseUs == Long.MIN_VALUE) baseUs = presentationTimeUs;
+            long g = clipStartUs + (presentationTimeUs - baseUs);
+            return g >= startUs && g < endUs ? text : blank;
         }
 
         @Override
