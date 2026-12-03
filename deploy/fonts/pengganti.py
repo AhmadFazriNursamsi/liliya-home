@@ -6,12 +6,15 @@ Bila diganti font lain yang lebih lebar, teks PowerPoint melebar, pecah baris, d
 Cara kerja, untuk tiap font di pengganti.json:
   * pilih font gratis (OFL/Apache, dari github.com/google/fonts) yang bentuknya mirip;
   * skala bentuk huruf secara rata-rata, lalu samakan jarak maju (advance) TIAP huruf dengan font asli
-    dikali `advance_factor` (98,5%: cadangan untuk kerning). Jadi teks apa pun selalu sedikit lebih sempit
-    dari aslinya dan pemenggalan baris sama dengan PowerPoint (cara font "metric-compatible");
-  * salin metrik vertikal (tinggi baris) font asli, supaya jumlah baris & jarak antarbaris sama;
+    (`advance_factor` 1.0 = tepat sama) dan salin pasangan KERNING font asli, sehingga lebar teks apa pun
+    sama dengan di Word/PowerPoint dan baris dipenggal di kata yang sama (font "metric-compatible");
+  * metrik vertikal (hhea/typo/win) disalin dari font asli: Word & LibreOffice sama-sama memakai hhea,
+    jadi tinggi baris sama (diuji terhadap PDF buatan Word);
+  * ligatur/alternatif kontekstual (GSUB) dibuang: Office tidak memakainya secara bawaan;
   * beri nama keluarga baru "<...> Pengganti" (syarat OFL untuk versi yang diubah).
 Font Microsoft hanya dipakai untuk MENGUKUR di Mac (tidak pernah disalin): hasil ukurnya (angka saja)
-disimpan di pengganti.json (lebar per huruf, seperti berkas AFM), jadi `buat` bisa dijalankan di mana saja.
+disimpan di pengganti.json (lebar per huruf) dan pengganti-kern.json.gz (pasangan kerning), seperti
+berkas AFM, jadi `buat` bisa dijalankan di mana saja.
 
 Pakai (fonttools wajib: pip install fonttools):
   python pengganti.py ukur              # di Mac dengan Microsoft Office: isi angka di pengganti.json
@@ -45,6 +48,77 @@ CORPUS = ("Koperasi SAJADAH mengelola perdagangan, kemitraan, jaringan usaha dan
           "Tujuan: meningkatkan kualitas pelayanan kepada masyarakat. The quick brown fox jumps over the lazy dog.")
 # Huruf yang lebarnya disamakan: Latin (termasuk beraksen), tanda baca umum, simbol mata uang
 ADVANCE_RANGES = ((0x20, 0x24F), (0x2000, 0x206F), (0x20A0, 0x20BF), (0x2100, 0x2122))
+
+
+# Huruf yang kerning-nya disalin: ASCII, Latin-1, dan tanda kutip/pisah/elipsis/euro
+KERN_CPS = list(range(0x20, 0x7F)) + list(range(0xA0, 0x100)) + [0x2013, 0x2014, 0x2018, 0x2019, 0x201A,
+                                                                 0x201C, 0x201D, 0x201E, 0x2022, 0x2026, 0x20AC]
+KERN_FILE = os.path.join(HERE, "pengganti-kern.json.gz")
+
+
+def ref_kerning(ref: TTFont) -> dict:
+    """Pasangan kerning font asli untuk KERN_CPS: {'41,56': -74.2} (per seribu em).
+    GPOS fitur 'kern' (semua lookup dijumlah, seperti HarfBuzz/DirectWrite); bila tidak ada, tabel 'kern' lama."""
+    cmap, upm = ref.getBestCmap(), ref["head"].unitsPerEm
+    glyph_cps = {}
+    for cp in KERN_CPS:
+        if cp in cmap:
+            glyph_cps.setdefault(cmap[cp], []).append(cp)
+    glyphs = set(glyph_cps)
+    pairs = {}
+    gpos_lookups = []
+    if "GPOS" in ref and ref["GPOS"].table.FeatureList:
+        t = ref["GPOS"].table
+        for fr in t.FeatureList.FeatureRecord:
+            if fr.FeatureTag == "kern":
+                gpos_lookups += fr.Feature.LookupListIndex
+    if gpos_lookups:
+        t = ref["GPOS"].table
+        for li in sorted(set(gpos_lookups)):
+            lk = t.LookupList.Lookup[li]
+            done = set()
+            for st in lk.SubTable:
+                if lk.LookupType == 9:
+                    st = st.ExtSubTable
+                if getattr(st, "LookupType", 2) != 2 or not hasattr(st, "Coverage"):
+                    continue
+                cov = [g for g in st.Coverage.glyphs if g in glyphs]
+                if st.Format == 1:
+                    for idx, first in enumerate(st.Coverage.glyphs):
+                        if first not in glyphs:
+                            continue
+                        for rec in st.PairSet[idx].PairValueRecord:
+                            v = getattr(rec.Value1, "XAdvance", 0) if rec.Value1 else 0
+                            key = (first, rec.SecondGlyph)
+                            if rec.SecondGlyph in glyphs and key not in done:
+                                done.add(key)
+                                if v:
+                                    pairs[key] = pairs.get(key, 0) + v
+                elif st.Format == 2:
+                    cd1, cd2 = st.ClassDef1.classDefs, st.ClassDef2.classDefs
+                    for first in cov:
+                        c1 = cd1.get(first, 0)
+                        for second in glyphs:
+                            key = (first, second)
+                            if key in done:
+                                continue
+                            done.add(key)
+                            rec = st.Class1Record[c1].Class2Record[cd2.get(second, 0)]
+                            v = getattr(rec.Value1, "XAdvance", 0) if rec.Value1 else 0
+                            if v:
+                                pairs[key] = pairs.get(key, 0) + v
+    elif "kern" in ref:
+        for table in ref["kern"].kernTables:
+            if getattr(table, "format", 0) == 0:
+                for (l, r), v in table.kernTable.items():
+                    if l in glyphs and r in glyphs and v:
+                        pairs[(l, r)] = v
+    out = {}
+    for (l, r), v in pairs.items():
+        for cl in glyph_cps[l]:
+            for cr in glyph_cps[r]:
+                out[f"{cl:x},{cr:x}"] = round(v * 1000 / upm, 1)
+    return out
 
 
 def ref_advances(ref: TTFont) -> dict:
@@ -148,7 +222,7 @@ def ref_path(ref: str, style: str = "Regular"):
     suffixes = {"Regular": [""], "Bold": [" Bold", "b", "bd"], "Italic": [" Italic", "i", "IT"],
                 "BoldItalic": [" Bold Italic", "z", "bi", "BI"]}[style]
     for suf in suffixes:
-        for cand in (stem + suf + ext, stem.rstrip("l") + suf + ext):
+        for cand in (stem + suf + ext, stem + suf + ".ttf"):
             if cand.lower() in files:
                 return os.path.join(folder, files[cand.lower()])
     if style == "Regular":
@@ -165,18 +239,24 @@ def text_width(f: TTFont, text: str = CORPUS) -> float:
 def ukur():
     spec = json.load(open(SPEC))
     target = spec["target_ratio"]
+    all_kern = {}
     for item in spec["fonts"]:
         ref = TTFont(ref_path(item["ref"]), fontNumber=0)
         text = "0" if item.get("mono") else CORPUS
         want = 1.0 if item.get("mono") else item.get("target_ratio", target)
-        scales, advances, notes = {}, {}, []
+        scales, advances, kerns, notes = {}, {}, {}, []
         for style, base_spec in item["styles"].items():
-            # Gaya tanpa file asli (mis. Franklin Gothic Book Bold = tebal sintetis): pakai lebar Regular asli
-            rp = ref_path(item["ref"], style)
+            # Gaya tanpa file asli dibuat Office secara sintetis dari gaya terdekat (tanpa mengubah lebar):
+            # tebal-miring dari Bold (bila ada) atau Italic; miring/tebal dari Regular.
+            rp = (item.get("ref_styles") or {}).get(style)
+            rp = ref_path(rp) if rp else ref_path(item["ref"], style)
+            if not rp and style == "BoldItalic":
+                rp = ref_path(item["ref"], "Bold") or ref_path(item["ref"], "Italic")
             ref_style = TTFont(rp, fontNumber=0) if rp else ref
             ratio = text_width(load_base(base_spec), text) / text_width(ref_style, text)
             scales[style] = round(want / ratio, 4)
             advances[style] = ref_advances(ref_style)
+            kerns[style] = ref_kerning(ref_style)
             notes.append(f"{style} {ratio*100:5.1f}%{'' if rp else '*'}")
         upm = ref["head"].unitsPerEm
         h, o = ref["hhea"], ref["OS/2"]
@@ -188,10 +268,15 @@ def ukur():
             "win": [round(o.usWinAscent / upm, 4), round(o.usWinDescent / upm, 4)],
             "use_typo": bool(o.fsSelection & (1 << 7)),
         }
-        print(f"{(item['alias'] or [item['family']])[0]:24s} lebar font dasar: " + " | ".join(notes))
+        all_kern[item["family"]] = kerns
+        print(f"{(item['alias'] or [item['family']])[0]:24s} lebar font dasar: " + " | ".join(notes)
+              + f" | kerning {sum(len(k) for k in kerns.values())} pasang")
     with open(SPEC, "w") as fp:
         json.dump(spec, fp, indent=1, ensure_ascii=False)
         fp.write("\n")
+    import gzip
+    with gzip.open(KERN_FILE, "wt", encoding="utf-8") as fp:
+        json.dump(all_kern, fp, separators=(",", ":"), sort_keys=True)
 
 
 # ---------- Buat ----------
@@ -291,6 +376,8 @@ def match_advances(f: TTFont, table: dict, factor: float):
 
 
 def set_vertical(f: TTFont, m: dict):
+    """Salin metrik vertikal font asli apa adanya. Word menghitung spasi tunggal dari hhea
+    (ascender + descender + lineGap), sama seperti LibreOffice, sehingga tinggi baris ikut sama."""
     upm = f["head"].unitsPerEm
     h, o = f["hhea"], f["OS/2"]
     h.ascent, h.descent, h.lineGap = round(m["hhea"][0] * upm), -round(m["hhea"][1] * upm), round(m["hhea"][2] * upm)
@@ -301,6 +388,29 @@ def set_vertical(f: TTFont, m: dict):
         o.fsSelection |= 1 << 7
     else:
         o.fsSelection &= ~(1 << 7)
+
+
+def apply_kerning(f: TTFont, pairs: dict):
+    """Ganti kerning & fitur tipografi font dasar dengan kerning font asli saja.
+    GSUB (ligatur fi/fl, alternatif kontekstual) dibuang: Word/PowerPoint tidak memakainya secara bawaan."""
+    from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
+    for tag in ("GSUB", "GPOS", "kern", "GDEF", "morx", "kerx"):
+        if tag in f:
+            del f[tag]
+    if not pairs:
+        return
+    cmap, upm = f.getBestCmap(), f["head"].unitsPerEm
+    rules = {}
+    for key, v in pairs.items():
+        l, r = (int(x, 16) for x in key.split(","))
+        gl, gr = cmap.get(l), cmap.get(r)
+        val = round(v * upm / 1000)
+        if gl and gr and val:
+            rules[(gl, gr)] = val
+    fea = ["languagesystem DFLT dflt;", "languagesystem latn dflt;", "feature kern {"]
+    fea += [f"  pos \\{a} \\{b} {v};" for (a, b), v in sorted(rules.items())]
+    fea.append("} kern;")
+    addOpenTypeFeaturesFromString(f, "\n".join(fea))
 
 
 def rename(f: TTFont, family: str, style: str):
@@ -325,7 +435,10 @@ def rename(f: TTFont, family: str, style: str):
 
 
 def buat(out_dir: str):
+    import gzip
     spec = json.load(open(SPEC))
+    with gzip.open(KERN_FILE, "rt", encoding="utf-8") as fp:
+        all_kern = json.load(fp)
     os.makedirs(out_dir, exist_ok=True)
     aliases = []
     for item in spec["fonts"]:
@@ -337,6 +450,7 @@ def buat(out_dir: str):
             condense(f, m["scale_x"][style])
             match_advances(f, m["advance"][style], 1.0 if item.get("mono") else item.get("advance_factor", spec["advance_factor"]))
             set_vertical(f, m)
+            apply_kerning(f, all_kern.get(item["family"], {}).get(style, {}))
             ps = rename(f, item["family"], style)
             f.save(os.path.join(out_dir, ps + ".ttf"))
         aliases += [(a, item["family"]) for a in item["alias"]]
@@ -357,7 +471,7 @@ def buat(out_dir: str):
                     open(os.path.join(out_dir, "LISENSI-" + it["family"].replace(" ", "") + ".txt"), "wb") as dst:
                 dst.write(src.read())
     for folder in sorted({os.path.dirname(b.partition("@")[0]) for it in spec["fonts"] for b in it["styles"].values()
-                          if not b.startswith(("http", "zip:"))}):
+                          if not b.startswith(("http", "zip:")) and not b.startswith("ofl/tinos/")}):
         try:
             lic = fetch(folder + "/OFL.txt")
             with open(lic, "rb") as src, open(os.path.join(out_dir, "LISENSI-" + folder.split("/")[-1] + ".txt"), "wb") as dst:

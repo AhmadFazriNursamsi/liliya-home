@@ -93,7 +93,10 @@ HAFIZH_UPLOADS_PER_HOUR = 60     # per HP dan per alamat IP
 # 3 = Franklin Pengganti dirampingkan 3%: kata di kotak teks sempit tidak lagi terpotong ke baris baru.
 # 4 = 21 font Office dibuatkan pengganti (deploy/fonts/pengganti.py) + 59 font Google asli + Selawik.
 # 5 = + Book Antiqua, Palatino, Bookman, Century Gothic/Schoolbook, Verdana (TeX Gyre/DejaVu disesuaikan).
-RENDER_VERSION = 5
+# 6 = lebar huruf 100% + kerning & tinggi baris font asli, Arial/Times/Courier/Calibri/Cambria ikut,
+#     tabel penggantian font LibreOffice, tata letak Impress seperti PowerPoint, wilayah Indonesia (id-ID),
+#     gaya font XLSX dilengkapi. Dibandingkan langsung dengan PDF buatan Word/PowerPoint/Excel (3 Des 2026).
+RENDER_VERSION = 6
 OFFICE_KINDS = ("word", "sheet", "slides")
 
 # ---------- Pemeriksa font dokumen ----------
@@ -114,6 +117,96 @@ FONT_MEMBER_RE = re.compile(r"^(ppt/(slides|slideLayouts|slideMasters|theme|note
                             r"theme/|fontTable|header|footer)|xl/(styles|theme/|sharedStrings|drawings/)|content\.xml|"
                             r"styles\.xml)")
 FONT_MEMBER_MAX = 30 * 1024 * 1024
+
+
+# Tabel penggantian font LibreOffice (Alat > Opsi > Font). Wajib: untuk Arial, Times New Roman, Courier New,
+# Calibri, dan Cambria, LibreOffice memakai daftar bawaannya (Liberation/Carlito/Caladea) dan MELEWATI
+# fontconfig, padahal pengganti di deploy/fonts sama dengan Office sampai kerning & tinggi baris.
+FONT_RULE_FILES = ("/etc/fonts/conf.d/29-office-pengganti.conf", "/etc/fonts/conf.d/31-office-pengganti-otomatis.conf")
+FONT_RULE_RE = re.compile(r"<family>([^<]+)</family><accept><family>([^<]+)</family>")
+LO_NS = ('xmlns:oor="http://openoffice.org/2001/registry" xmlns:xs="http://www.w3.org/2001/XMLSchema" '
+         'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"')
+
+
+def _lo_font_items() -> str:
+    from xml.sax.saxutils import escape
+    pairs = []
+    for path in FONT_RULE_FILES:
+        try:
+            with open(path, encoding="utf-8") as f:
+                pairs += FONT_RULE_RE.findall(f.read())
+        except OSError:
+            pass
+    items = ['<item oor:path="/org.openoffice.Office.Common/Font/Substitution"><prop oor:name="Replacement" '
+             'oor:op="fuse"><value>true</value></prop></item>',
+             # Impress: tata letak teks seperti PowerPoint (diuji: lebar baris 99,5% -> 100,2% dari PowerPoint)
+             '<item oor:path="/org.openoffice.Office.Impress/Misc/Compatibility"><prop oor:name='
+             '"PrinterIndependentLayout" oor:op="fuse"><value>1</value></prop></item>',
+             # Wilayah Indonesia: angka 125.000.000 / 25,12% / "3 Desember 2026", seperti Excel di komputer Indonesia
+             '<item oor:path="/org.openoffice.Setup/L10N"><prop oor:name="ooSetupSystemLocale" oor:op="fuse">'
+             '<value>id-ID</value></prop></item>',
+             '<item oor:path="/org.openoffice.Office.Linguistic/General"><prop oor:name="DefaultLocale" oor:op="fuse">'
+             '<value>id-ID</value></prop></item>']
+    for i, (orig, sub) in enumerate(pairs):
+        items.append(
+            '<item oor:path="/org.openoffice.Office.Common/Font/Substitution/FontPairs">'
+            f'<node oor:name="_{i}" oor:op="replace">'
+            '<prop oor:name="Always" oor:op="fuse"><value>true</value></prop>'
+            '<prop oor:name="OnScreenOnly" oor:op="fuse"><value>false</value></prop>'
+            f'<prop oor:name="ReplaceFont" oor:op="fuse"><value>{escape(orig)}</value></prop>'
+            f'<prop oor:name="SubstituteFont" oor:op="fuse"><value>{escape(sub)}</value></prop></node></item>')
+    return "\n".join(items)
+
+
+XLSX_FONTS_RE = re.compile(r"(<(?:\w+:)?fonts\b[^>]*>)(.*?)(</(?:\w+:)?fonts>)", re.S)
+XLSX_FONT_RE = re.compile(r"<((?:\w+:)?)font\s*/>|<((?:\w+:)?)font\b[^>]*>(.*?)</(?:\w+:)?font>", re.S)
+
+
+def _fix_xlsx(src: str, dst: str) -> bool:
+    """Salinan XLSX dengan gaya font yang lengkap. Banyak aplikasi (openpyxl, PhpSpreadsheet, ekspor web)
+    menulis <font> tanpa nama/ukuran: Excel memakai font bawaan workbook (font pertama), LibreOffice jatuh ke
+    font berkait (serif). True bila ada yang diperbaiki (dst ditulis)."""
+    import zipfile
+    try:
+        with zipfile.ZipFile(src) as z:
+            name = next((n for n in z.namelist() if n.lower() == "xl/styles.xml"), None)
+            if not name or z.getinfo(name).file_size > FONT_MEMBER_MAX:
+                return False
+            xml = z.read(name).decode("utf-8")
+            block = XLSX_FONTS_RE.search(xml)
+            if not block:
+                return False
+            fonts = list(XLSX_FONT_RE.finditer(block.group(2)))
+            if not fonts:
+                return False
+            first = fonts[0].group(3) or ""
+            base_name = (re.search(r'<(?:\w+:)?name val="([^"]+)"', first) or [None, "Calibri"])[1]
+            base_sz = (re.search(r'<(?:\w+:)?sz val="([^"]+)"', first) or [None, "11"])[1]
+            changed = False
+
+            def fix(m):
+                nonlocal changed
+                pre = m.group(1) if m.group(1) is not None else m.group(2)
+                inner = m.group(3) or ""
+                add = ""
+                if not re.search(r"<(?:\w+:)?sz\b", inner):
+                    add += f'<{pre}sz val="{base_sz}"/>'
+                if not re.search(r"<(?:\w+:)?name\b", inner):
+                    add += f'<{pre}name val="{base_name}"/>'
+                if not add:
+                    return m.group(0)
+                changed = True
+                return f"<{pre}font>{inner}{add}</{pre}font>"
+            new_block = XLSX_FONT_RE.sub(fix, block.group(2))
+            if not changed:
+                return False
+            xml = xml[:block.start(2)] + new_block + xml[block.end(2):]
+            with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as out:
+                for info in z.infolist():
+                    out.writestr(info, xml.encode("utf-8") if info.filename == name else z.read(info.filename))
+            return True
+    except (zipfile.BadZipFile, OSError, UnicodeDecodeError, KeyError, RuntimeError):
+        return False
 
 
 def _fc_escape(name: str) -> str:
@@ -792,6 +885,27 @@ class DocsManager:
             json.dump(data, f, ensure_ascii=False, indent=1, sort_keys=True)
         os.replace(tmp, path)
 
+    def _prepare_profile(self):
+        """Pastikan profil LibreOffice konversi berisi tabel penggantian font terbaru."""
+        path = os.path.join(self.profile, "user", "registrymodifications.xcu")
+        items = _lo_font_items()
+        try:
+            with open(path, encoding="utf-8") as f:
+                text = f.read()
+        except OSError:
+            text = f'<?xml version="1.0" encoding="UTF-8"?>\n<oor:items {LO_NS}>\n</oor:items>\n'
+        managed = ("/org.openoffice.Office.Common/Font/Substitution", "/org.openoffice.Office.Impress/Misc/Compatibility",
+                   "/org.openoffice.Setup/L10N\"><prop oor:name=\"ooSetupSystemLocale\"",
+                   "/org.openoffice.Office.Linguistic/General\"><prop oor:name=\"DefaultLocale\"")
+        kept = [ln for ln in text.splitlines() if not any(m in ln for m in managed)]
+        new = "\n".join(ln for ln in kept if ln.strip() != "</oor:items>") + "\n" + items + "\n</oor:items>\n"
+        if new != text:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            tmp = path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                f.write(new)
+            os.replace(tmp, path)
+
     def _run_soffice(self, meta: dict):
         folder = self._dir(meta["id"])
         src = os.path.join(folder, f"source.{meta['ext']}")
@@ -806,6 +920,10 @@ class DocsManager:
         cmd = ["nice", "-n", "10", self.soffice, "--headless", "--norestore", "--nolockcheck", "--nodefault",
                "--nofirststartwizard", f"-env:UserInstallation=file://{self.profile}",
                "--convert-to", target, "--outdir", out]
+        if meta["ext"] in ("xlsx", "xlsm"):
+            fixed = os.path.join(out, "lengkap." + meta["ext"])
+            if _fix_xlsx(src, fixed):
+                src = fixed
         if meta["ext"] == "csv":
             cmd.append("--infilter=CSV:44,34,76,1")        # pemisah koma, kutip ganda, UTF-8
         elif meta["ext"] == "tsv":
@@ -813,6 +931,7 @@ class DocsManager:
         cmd.append(src)
 
         for attempt in range(2):
+            self._prepare_profile()
             proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                     start_new_session=True, env={**os.environ, "HOME": self.root})
             try:
