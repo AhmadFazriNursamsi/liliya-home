@@ -110,6 +110,10 @@ Everything runs on the box itself; both 24/7 video recorders together use about 
   original-file download, password-protected PDFs. Same content is never converted twice (SHA-256),
   and documents not opened for 30 days are deleted automatically.
 - Also available as the **Dokumen** tab in the dashboard (upload from a computer, history, delete).
+- **Hafizh** (`android-hafizh/`, package `id.laravelia.hafizh`): a separate documents-only Android app
+  using the same server. Home screen with *Open file from phone* and the document history (tap to reopen,
+  long-press to delete); also appears under *Open with* / *Share*. Built by GitHub Actions on every change
+  to `android-hafizh/` and published as Release `hafizh-v1.0.<run>`.
 
 ### 🔐 Security
 - Cookie session login (HMAC-signed, `HttpOnly`, `SameSite=Lax`) with brute-force lockout.
