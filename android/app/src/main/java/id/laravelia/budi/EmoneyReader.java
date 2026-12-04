@@ -3,6 +3,7 @@ package id.laravelia.budi;
 import android.nfc.Tag;
 import android.nfc.TagLostException;
 import android.nfc.tech.IsoDep;
+import android.nfc.tech.NfcF;
 
 import java.io.IOException;
 import java.util.Arrays;
@@ -15,7 +16,8 @@ import java.util.Locale;
  * Urutan perintah APDU diadaptasi dari proyek sumber terbuka osp-kue-reader
  * (github.com/muhakmal/osp-kue-reader, lisensi Apache-2.0) ke Java.
  *
- * Kartu yang dicoba: Mandiri e-money, BNI TapCash, BRI Brizzi, BCA Flazz (generasi 2), Bank DKI JakCard.
+ * Kartu yang dicoba: Mandiri e-money, BNI TapCash, BRI Brizzi, BCA Flazz (generasi 2), Bank DKI JakCard,
+ * dan Kartu Multi Trip KRL (FeliCa; format dari dokumentasi Metrodroid: sistem 90B7, layanan saldo 1017).
  * Flazz generasi 1 terenkripsi: kartunya dikenali, tetapi saldonya hanya bisa dibaca aplikasi BCA.
  */
 public final class EmoneyReader {
@@ -43,6 +45,11 @@ public final class EmoneyReader {
         r.uid = hex(tag.getId());
         r.log.append("Tech: ").append(Arrays.toString(tag.getTechList())).append('\n');
         r.log.append("UID: ").append(r.uid).append('\n');
+        NfcF felica = NfcF.get(tag);
+        if (felica != null) {
+            kmt(felica, tag.getId(), r);
+            return checkBalance(r);
+        }
         IsoDep iso = IsoDep.get(tag);
         if (iso == null) {
             r.log.append("Bukan kartu ISO-DEP\n");
@@ -81,11 +88,75 @@ public final class EmoneyReader {
         } finally {
             try { iso.close(); } catch (IOException ignored) {}
         }
+        return checkBalance(r);
+    }
+
+    private static Result checkBalance(Result r) {
         if (r.balanceKnown() && r.balance > MAX_SALDO) {
             r.log.append("Saldo di luar batas wajar: ").append(r.balance).append('\n');
             r.balance = -1;
         }
         return r;
+    }
+
+    // ---------------- Kartu Multi Trip KRL (FeliCa) ----------------
+
+    private static final int KMT_SYSTEM = 0x90B7;
+    private static final int KMT_SERVICE_BALANCE = 0x1017;
+
+    private static void kmt(NfcF f, byte[] idm, Result r) {
+        try {
+            f.connect();
+            f.setTimeout(1000);
+            r.log.append("FeliCa system: ").append(hex(f.getSystemCode())).append('\n');
+            byte[] sys = f.getSystemCode();
+            byte[] sysIdm = idm;
+            if (sys == null || sys.length < 2 || ((sys[0] & 0xFF) << 8 | (sys[1] & 0xFF)) != KMT_SYSTEM) {
+                // Polling ke sistem KMT untuk mendapat IDm-nya (kartu multi-sistem punya IDm per sistem).
+                // Kartu FeliCa lain tidak menjawab sama sekali (waktu habis).
+                byte[] pr;
+                try {
+                    pr = felicaSend(f, r, new byte[]{0x06, 0x00, (byte) (KMT_SYSTEM >> 8), (byte) KMT_SYSTEM, 0x00, 0x00});
+                } catch (IOException e) {
+                    pr = new byte[0];
+                }
+                if (pr.length < 10 || pr[1] != 0x01) {
+                    r.log.append("Bukan Kartu Multi Trip (sistem 90B7 tidak menjawab)\n");
+                    return;
+                }
+                sysIdm = new byte[8];
+                System.arraycopy(pr, 2, sysIdm, 0, 8);
+            }
+            r.cardName = "KRL Kartu Multi Trip";
+            // Read Without Encryption: 1 layanan (kode little-endian), 1 blok (blok 0)
+            byte[] cmd = new byte[16];
+            cmd[0] = 16; cmd[1] = 0x06;
+            System.arraycopy(sysIdm, 0, cmd, 2, 8);
+            cmd[10] = 1;
+            cmd[11] = (byte) KMT_SERVICE_BALANCE; cmd[12] = (byte) (KMT_SERVICE_BALANCE >> 8);
+            cmd[13] = 1;
+            cmd[14] = (byte) 0x80; cmd[15] = 0x00;
+            byte[] resp = felicaSend(f, r, cmd);
+            // Jawaban: len, 07, IDm(8), status1, status2, jumlah blok, data blok (16 byte)
+            if (resp.length >= 29 && resp[1] == 0x07 && resp[10] == 0 && resp[11] == 0) {
+                r.balance = le(resp, 13, 4); // saldo = 4 byte pertama blok, little-endian
+            } else {
+                r.log.append("Saldo KMT tidak terbaca\n");
+            }
+        } catch (IOException e) {
+            r.log.append("Koneksi terputus: ").append(e).append('\n');
+            if (!r.balanceKnown()) r.note = "LEPAS";
+        } finally {
+            try { f.close(); } catch (IOException ignored) {}
+        }
+    }
+
+    private static byte[] felicaSend(NfcF f, Result r, byte[] cmd) throws IOException {
+        r.log.append("> ").append(hex(cmd)).append('\n');
+        byte[] resp = f.transceive(cmd);
+        if (resp == null) resp = new byte[0];
+        r.log.append("< ").append(hex(resp)).append('\n');
+        return resp;
     }
 
     private static boolean reconnect(IsoDep iso, Result r) {

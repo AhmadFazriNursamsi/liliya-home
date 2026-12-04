@@ -163,7 +163,7 @@ public class SaldoActivity extends Activity {
         historyBox.setOrientation(LinearLayout.VERTICAL);
         col.addView(historyBox);
 
-        TextView info = text("Didukung: Mandiri e-money, BCA Flazz, BNI TapCash, BRI Brizzi, JakCard.\n"
+        TextView info = text("Didukung: Mandiri e-money, BCA Flazz, BNI TapCash, BRI Brizzi, JakCard, Kartu Multi Trip KRL.\n"
                 + "Kartu hanya dibaca, isinya tidak diubah. Tidak perlu internet.", 12, MUTED, false);
         info.setPadding(dp(4), dp(20), dp(4), 0);
         col.addView(info);
@@ -323,7 +323,7 @@ public class SaldoActivity extends Activity {
             Bundle opts = new Bundle();
             opts.putInt(NfcAdapter.EXTRA_READER_PRESENCE_CHECK_DELAY, 1000);
             nfc.enableReaderMode(this, this::onTag,
-                    NfcAdapter.FLAG_READER_NFC_A | NfcAdapter.FLAG_READER_NFC_B
+                    NfcAdapter.FLAG_READER_NFC_A | NfcAdapter.FLAG_READER_NFC_B | NfcAdapter.FLAG_READER_NFC_F
                             | NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK | NfcAdapter.FLAG_READER_NO_PLATFORM_SOUNDS,
                     opts);
         }
