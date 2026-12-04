@@ -244,7 +244,20 @@ public class SaldoActivity extends Activity {
         metaView.setText("Dicek " + new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date()));
         metaView.setVisibility(View.VISIBLE);
 
-        if (r.balanceKnown()) {
+        balanceView.setTextSize(36);
+        noteView.setTextColor(RED);
+        if (r.noBalance) {
+            // Kartu parkir/akses: tampilkan nomornya, bukan saldo
+            iconView.setText("\uD83C\uDD7F\uFE0F");
+            balanceView.setText(r.number);
+            balanceView.setTextSize(28);
+            balanceView.setTextColor(BROWN);
+            balanceView.setVisibility(View.VISIBLE);
+            if (r.numberDetail != null) metaView.setText(r.numberDetail);
+            noteView.setText(r.note);
+            noteView.setTextColor(MUTED);
+            noteView.setVisibility(View.VISIBLE);
+        } else if (r.balanceKnown()) {
             iconView.setText("✅");
             balanceView.setText(rupiah(r.balance));
             balanceView.setTextColor(BROWN);

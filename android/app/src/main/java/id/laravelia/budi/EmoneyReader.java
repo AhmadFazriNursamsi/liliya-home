@@ -3,6 +3,7 @@ package id.laravelia.budi;
 import android.nfc.Tag;
 import android.nfc.TagLostException;
 import android.nfc.tech.IsoDep;
+import android.nfc.tech.MifareClassic;
 import android.nfc.tech.NfcF;
 
 import java.io.IOException;
@@ -29,6 +30,9 @@ public final class EmoneyReader {
         public String cardName;     // null = kartu tidak dikenali
         public long balance = -1;   // -1 = saldo tidak bisa dibaca
         public String note;         // pesan tambahan untuk pengguna
+        public boolean noBalance;   // kartu dikenali tapi memang tidak menyimpan saldo (kartu parkir/akses)
+        public String number;       // nomor kartu yang ditampilkan (kartu tanpa saldo)
+        public String numberDetail; // keterangan nomor, mis. bentuk desimal
         public String uid = "";
         public final StringBuilder log = new StringBuilder();
 
@@ -51,6 +55,10 @@ public final class EmoneyReader {
             return checkBalance(r);
         }
         IsoDep iso = IsoDep.get(tag);
+        if (iso == null && MifareClassic.get(tag) != null) {
+            mifareClassic(MifareClassic.get(tag), tag.getId(), r);
+            return r;
+        }
         if (iso == null) {
             r.log.append("Bukan kartu ISO-DEP\n");
             return r;
@@ -97,6 +105,61 @@ public final class EmoneyReader {
             r.balance = -1;
         }
         return r;
+    }
+
+    // ---------------- MIFARE Classic (kartu parkir / akses gedung) ----------------
+
+    /**
+     * Kartu ini hanya berisi nomor; data member ada di komputer pengelola. Yang ditampilkan: nomor chip (UID)
+     * dalam hex dan desimal (nomor tercetak di kartu sering salah satu bentuk desimal ini).
+     * Untuk diagnosis, sektor dicoba dibaca dengan kunci bawaan pabrik yang umum (bukan membobol kunci).
+     */
+    private static void mifareClassic(MifareClassic mc, byte[] uid, Result r) {
+        String size;
+        switch (mc.getType() == MifareClassic.TYPE_UNKNOWN ? -1 : mc.getSize()) {
+            case MifareClassic.SIZE_MINI: size = "Mini"; break;
+            case MifareClassic.SIZE_1K: size = "1K"; break;
+            case MifareClassic.SIZE_2K: size = "2K"; break;
+            case MifareClassic.SIZE_4K: size = "4K"; break;
+            default: size = "";
+        }
+        r.cardName = ("Kartu parkir / akses (MIFARE Classic " + size).trim() + ")";
+        r.noBalance = true;
+        r.number = hex(uid);
+        if (uid.length == 4) {
+            long be = be(uid, 0, 4) & 0xFFFFFFFFL, le = le(uid, 0, 4) & 0xFFFFFFFFL;
+            r.numberDetail = String.format(Locale.US, "Desimal: %010d atau %010d", le, be);
+        }
+        r.note = "Kartu ini tidak menyimpan saldo. Kartu hanya berisi nomor, sedangkan data member ada di komputer pengelola parkir/gedung. "
+                + "Nomor di atas biasanya sama dengan nomor yang tercetak di kartu.";
+        byte[][] keys = {MifareClassic.KEY_DEFAULT, MifareClassic.KEY_MIFARE_APPLICATION_DIRECTORY, MifareClassic.KEY_NFC_FORUM};
+        try {
+            mc.connect();
+            mc.setTimeout(1000);
+            int open = 0, total = mc.getSectorCount();
+            for (int sct = 0; sct < total; sct++) {
+                boolean ok = false;
+                for (byte[] k : keys) {
+                    try {
+                        if (mc.authenticateSectorWithKeyA(sct, k)) { ok = true; break; }
+                    } catch (IOException e) {
+                        if (!mc.isConnected()) throw e;
+                    }
+                }
+                if (!ok) continue;
+                open++;
+                int first = mc.sectorToBlock(sct);
+                for (int b = 0; b < mc.getBlockCountInSector(sct) - 1; b++) {
+                    r.log.append("S").append(sct).append(" B").append(b).append(": ")
+                            .append(hex(mc.readBlock(first + b))).append('\n');
+                }
+            }
+            r.log.append("Sektor terbuka dengan kunci bawaan: ").append(open).append('/').append(total).append('\n');
+        } catch (IOException e) {
+            r.log.append("MIFARE: ").append(e).append('\n');
+        } finally {
+            try { mc.close(); } catch (IOException ignored) {}
+        }
     }
 
     // ---------------- Kartu Multi Trip KRL (FeliCa) ----------------
