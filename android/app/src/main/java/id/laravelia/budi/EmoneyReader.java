@@ -1,6 +1,7 @@
 package id.laravelia.budi;
 
 import android.nfc.Tag;
+import android.nfc.TagLostException;
 import android.nfc.tech.IsoDep;
 
 import java.io.IOException;
@@ -52,25 +53,31 @@ public final class EmoneyReader {
             iso.setTimeout(5000);
             byte[] hist = iso.getHistoricalBytes();
             if (hist != null) r.log.append("Historical: ").append(hex(hist)).append('\n');
+            // TapCash dulu: kartu JCOP-nya bisa "hilang" bila lebih dulu menerima perintah kartu lain
             Parser[] parsers = {
-                    EmoneyReader::mandiri,
                     EmoneyReader::tapcash,
+                    EmoneyReader::mandiri,
                     EmoneyReader::brizzi,
                     EmoneyReader::flazz,
                     EmoneyReader::jakcard,
             };
-            for (Parser p : parsers) {
+            int reconnects = 0;
+            for (int i = 0; i < parsers.length; i++) {
                 try {
-                    if (p.parse(iso, r)) break;
+                    if (parsers[i].parse(iso, r)) break;
+                } catch (TagLostException e) {
+                    // Sambungan RF putus. Sambung ulang lalu ulangi pembaca yang sama (maks 3x).
+                    r.log.append("Putus: ").append(e.getMessage()).append('\n');
+                    if (reconnects++ >= 3 || !reconnect(iso, r)) throw e;
+                    r.cardName = null;
+                    i--;
                 } catch (IOException e) {
-                    // Kartu terlepas dari HP: berhenti, jangan lanjut ke pembaca lain
-                    if (!iso.isConnected()) throw e;
                     r.log.append("Err: ").append(e).append('\n');
                 }
             }
         } catch (IOException e) {
             r.log.append("Koneksi terputus: ").append(e).append('\n');
-            if (!r.recognized() || !r.balanceKnown()) r.note = "LEPAS";
+            if (!r.balanceKnown()) r.note = "LEPAS";
         } finally {
             try { iso.close(); } catch (IOException ignored) {}
         }
@@ -79,6 +86,22 @@ public final class EmoneyReader {
             r.balance = -1;
         }
         return r;
+    }
+
+    private static boolean reconnect(IsoDep iso, Result r) {
+        try { iso.close(); } catch (IOException ignored) {}
+        for (int i = 0; i < 3; i++) {
+            try {
+                Thread.sleep(150);
+                iso.connect();
+                iso.setTimeout(5000);
+                r.log.append("Tersambung ulang\n");
+                return true;
+            } catch (Exception e) {
+                r.log.append("Sambung ulang gagal: ").append(e.getMessage()).append('\n');
+            }
+        }
+        return false;
     }
 
     // ---------------- Mandiri e-money ----------------
@@ -101,12 +124,24 @@ public final class EmoneyReader {
 
     // ---------------- BNI TapCash ----------------
 
+    /** AID TapCash: kartu baru ("BNI" + 999999 / 100001), lalu AID lama. */
+    private static final String[] TAPCASH_AIDS = { "A000424E49999999", "A000424E49100001", "112233445566" };
+
     private static boolean tapcash(IsoDep iso, Result r) throws IOException {
-        if (!select(iso, r, "112233445566")) return false;
-        r.cardName = "BNI TapCash";
-        byte[] resp = send(iso, r, "9032030000");
-        if (ok(resp) && resp.length >= 5) r.balance = be(resp, 2, 3);
-        return true;
+        boolean found = false;
+        for (String aid : TAPCASH_AIDS) {
+            if (!select(iso, r, aid, false)) continue;
+            found = true;
+            // 90 32 03 00 00: saldo 3 byte big-endian di byte 2..4
+            byte[] resp = send(iso, r, "9032030000");
+            if (ok(resp) && resp.length - 2 >= 5) {
+                r.cardName = "BNI TapCash";
+                r.balance = be(resp, 2, 3);
+                return true;
+            }
+        }
+        if (found) r.cardName = "BNI TapCash";
+        return found;
     }
 
     // ---------------- BRI Brizzi (DESFire) ----------------
@@ -160,13 +195,23 @@ public final class EmoneyReader {
 
     // ---------------- Bantuan APDU ----------------
 
+    /**
+     * SELECT berdasarkan AID. Dicoba dengan Le (00) dulu, lalu tanpa Le: sebagian kartu (mis. TapCash)
+     * hanya menjawab salah satu bentuk. 61xx (data menunggu) juga dianggap berhasil.
+     */
     private static boolean select(IsoDep iso, Result r, String aid) throws IOException {
-        byte[] a = unhex(aid);
-        byte[] cmd = new byte[a.length + 6];
-        cmd[0] = 0x00; cmd[1] = (byte) 0xA4; cmd[2] = 0x04; cmd[3] = 0x00; cmd[4] = (byte) a.length;
-        System.arraycopy(a, 0, cmd, 5, a.length);
-        cmd[cmd.length - 1] = 0x00;
-        return ok(send(iso, r, cmd));
+        return select(iso, r, aid, true);
+    }
+
+    private static boolean select(IsoDep iso, Result r, String aid, boolean leFirst) throws IOException {
+        String lc = String.format(Locale.US, "%02X", aid.length() / 2);
+        String withLe = "00A40400" + lc + aid + "00", noLe = "00A40400" + lc + aid;
+        if (selected(send(iso, r, leFirst ? withLe : noLe))) return true;
+        return selected(send(iso, r, leFirst ? noLe : withLe));
+    }
+
+    private static boolean selected(byte[] resp) {
+        return ok(resp) || (resp != null && resp.length >= 2 && (resp[resp.length - 2] & 0xFF) == 0x61);
     }
 
     private static byte[] send(IsoDep iso, Result r, String cmd) throws IOException {
@@ -174,9 +219,10 @@ public final class EmoneyReader {
     }
 
     private static byte[] send(IsoDep iso, Result r, byte[] cmd) throws IOException {
+        r.log.append("> ").append(hex(cmd)).append('\n');
         byte[] resp = iso.transceive(cmd);
         if (resp == null) resp = new byte[0];
-        r.log.append("> ").append(hex(cmd)).append("\n< ").append(hex(resp)).append('\n');
+        r.log.append("< ").append(hex(resp)).append('\n');
         return resp;
     }
 

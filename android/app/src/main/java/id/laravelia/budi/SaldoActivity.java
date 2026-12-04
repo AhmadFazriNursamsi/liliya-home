@@ -205,7 +205,7 @@ public class SaldoActivity extends Activity {
 
         if ("LEPAS".equals(r.note)) {
             iconView.setText("✋");
-            statusView.setText("Kartu terlepas sebelum selesai dibaca. Tempelkan lagi dan tahan 2-3 detik.");
+            statusView.setText("Sambungan ke kartu putus sebelum selesai. Tempelkan kartu di belakang HP dekat kamera, diamkan 2-3 detik tanpa digeser. Bila memakai casing tebal/bermagnet, coba lepas dulu.");
             nameView.setVisibility(View.GONE);
             balanceView.setVisibility(View.GONE);
             metaView.setVisibility(View.GONE);
