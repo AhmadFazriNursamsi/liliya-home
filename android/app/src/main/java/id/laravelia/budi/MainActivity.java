@@ -91,7 +91,7 @@ public class MainActivity extends Activity {
     private static final String KEY_UPDATE_CHECKED = "update_checked_at";
     private static final String KEY_UPDATE_SKIP_VER = "update_skip_version";
     private static final String KEY_UPDATE_SKIP_AT = "update_skip_at";
-    private static final long UPDATE_CHECK_EVERY = 6 * 3600_000L;   // cek ulang bila aplikasi lama terbuka
+    private static final long UPDATE_CHECK_EVERY = 30 * 60_000L;     // cek ulang tiap kembali ke aplikasi (maks 1x/30 mnt)
     private static final long UPDATE_SNOOZE = 12 * 3600_000L;       // "Nanti" = tanya lagi 12 jam kemudian
     private final AppUpdater updater = new AppUpdater();
     private AppUpdater.Release pendingUpdate;
