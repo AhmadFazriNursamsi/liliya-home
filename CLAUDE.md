@@ -62,6 +62,7 @@ Hub rumah pintar berbahasa Indonesia yang berjalan di STB Armbian. Python aiohtt
 - Koneksi STB ke gateway 192.168.1.3 **putus-sambung** (ARP kadang gagal, broadcast UDP tetap terlihat). Perlu cek sinyal WiFi gateway.
 - **Langkah berikutnya:**
   1. Kendali lampu sudah lepas dari cloud. Cloud masih dipakai untuk cadangan, daftar perangkat (Tambah Perangkat), dan status online.
+  2. (4 Des 2026, DITUNDA user) Uji "cloud mati": nonaktifkan `tuya` cloud sementara di STB (izin user dulu), pastikan 3 lampu (lampu_ruang_tamu, halaman_depan, kamar_1, semuanya ada di `tuya_local`) tetap jalan dan sync/log tidak error berulang. Lampu baru butuh local_key dari cloud -> perpanjang trial Tuya IoT Core (gratis, lewat pengajuan) bila mau menambah perangkat.
   - Catatan: `bright_value_v2` di cloud BENAR (kode standar, diterjemahkan cloud ke DP 3).
 
 ### Ditunda (atas keputusan user)
