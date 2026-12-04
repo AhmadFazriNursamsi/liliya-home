@@ -87,6 +87,17 @@ public class MainActivity extends Activity {
     private boolean pendingSpeechStart;
     private String activeBase;   // alamat server yang sedang dimuat (WiFi rumah atau Cloudflare)
 
+    // Pembaruan otomatis dari GitHub Releases (apk-v*)
+    private static final String KEY_UPDATE_CHECKED = "update_checked_at";
+    private static final String KEY_UPDATE_SKIP_VER = "update_skip_version";
+    private static final String KEY_UPDATE_SKIP_AT = "update_skip_at";
+    private static final long UPDATE_CHECK_EVERY = 6 * 3600_000L;   // cek ulang bila aplikasi lama terbuka
+    private static final long UPDATE_SNOOZE = 12 * 3600_000L;       // "Nanti" = tanya lagi 12 jam kemudian
+    private final AppUpdater updater = new AppUpdater();
+    private AppUpdater.Release pendingUpdate;
+    private AlertDialog updateDialog;
+    private boolean updating, waitingInstallPermission, destroyed;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -111,6 +122,7 @@ public class MainActivity extends Activity {
         LiliyaMessagingService.createChannels(this);
         requestNotificationPermission();
         initPush();
+        checkUpdate(false);
     }
 
     @Override
@@ -452,11 +464,18 @@ public class MainActivity extends Activity {
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         input.setText(getServerUrl());
         input.setSelectAllOnFocus(true);
-        FrameLayout wrap = new FrameLayout(this);
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
         wrap.setPadding(dp(20), dp(8), dp(20), 0);
         wrap.addView(input);
+        TextView upd = new TextView(this);
+        upd.setText("Liliya v" + appVersion() + "  \u00B7  Cek pembaruan");
+        upd.setTextColor(Color.parseColor("#E07A45"));
+        upd.setTextSize(14);
+        upd.setPadding(0, dp(16), 0, dp(4));
+        wrap.addView(upd);
 
-        new AlertDialog.Builder(this)
+        AlertDialog dlg = new AlertDialog.Builder(this)
                 .setTitle("Alamat Server")
                 .setMessage("Otomatis (disarankan): langsung lewat WiFi rumah bila terjangkau, selain itu lewat "
                         + DEFAULT_URL + "\n\nAtau isi alamat server sendiri.")
@@ -465,6 +484,7 @@ public class MainActivity extends Activity {
                 .setNeutralButton("Otomatis", (d, w) -> saveServerUrl(DEFAULT_URL))
                 .setNegativeButton("Batal", null)
                 .show();
+        upd.setOnClickListener(v -> { dlg.dismiss(); checkUpdate(true); });
     }
 
     private void saveServerUrl(String url) {
@@ -755,6 +775,123 @@ public class MainActivity extends Activity {
         }
     }
 
+    // ---------------- Pembaruan aplikasi ----------------
+
+    /** Cek versi baru di GitHub Releases. manual = abaikan "Nanti" dan beri tahu bila sudah terbaru. */
+    private void checkUpdate(boolean manual) {
+        if (updating) return;
+        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        prefs.edit().putLong(KEY_UPDATE_CHECKED, System.currentTimeMillis()).apply();
+        if (manual) Toast.makeText(this, "Mengecek pembaruan…", Toast.LENGTH_SHORT).show();
+        updater.checkAsync(this, appVersion(), rel -> runOnUiThread(() -> {
+            if (destroyed || updating) return;
+            if (rel == null) {
+                if (manual) Toast.makeText(this, "Liliya sudah versi terbaru (v" + appVersion() + ")", Toast.LENGTH_LONG).show();
+                return;
+            }
+            boolean snoozed = rel.version.equals(prefs.getString(KEY_UPDATE_SKIP_VER, ""))
+                    && System.currentTimeMillis() - prefs.getLong(KEY_UPDATE_SKIP_AT, 0) < UPDATE_SNOOZE;
+            if (snoozed && !manual) return;
+            pendingUpdate = rel;
+            if (updateDialog != null && updateDialog.isShowing()) return;
+            String size = rel.size > 0 ? String.format(java.util.Locale.US, " (%.1f MB)", rel.size / 1048576.0) : "";
+            updateDialog = new AlertDialog.Builder(this)
+                    .setTitle("Pembaruan Liliya tersedia")
+                    .setMessage("Versi baru v" + rel.version + size + " siap dipasang.\nVersi Anda sekarang v" + appVersion() + ".")
+                    .setPositiveButton("Perbarui", (d, w) -> startUpdate())
+                    .setNegativeButton("Nanti", (d, w) -> prefs.edit()
+                            .putString(KEY_UPDATE_SKIP_VER, rel.version)
+                            .putLong(KEY_UPDATE_SKIP_AT, System.currentTimeMillis()).apply())
+                    .show();
+        }));
+    }
+
+    private void startUpdate() {
+        if (updating || pendingUpdate == null) return;
+        updating = true;
+        waitingInstallPermission = false;
+        TextView msg = new TextView(this);
+        msg.setPadding(dp(24), dp(16), dp(24), dp(8));
+        msg.setTextSize(15);
+        msg.setText("Menyiapkan unduhan…");
+        updateDialog = new AlertDialog.Builder(this)
+                .setTitle("Memperbarui Liliya v" + pendingUpdate.version)
+                .setView(msg)
+                .setCancelable(false)
+                .show();
+        updater.downloadAndInstall(this, pendingUpdate, new AppUpdater.InstallCallback() {
+            @Override
+            public void onNeedInstallPermission() {
+                runOnUiThread(() -> {
+                    if (destroyed) return;
+                    updating = false;
+                    dismissUpdateDialog();
+                    updateDialog = new AlertDialog.Builder(MainActivity.this)
+                            .setTitle("Izinkan pemasangan pembaruan")
+                            .setMessage("Sekali ini saja: aktifkan \"Izinkan dari sumber ini\" untuk Liliya, lalu tekan tombol kembali. Pembaruan akan langsung dilanjutkan.")
+                            .setNegativeButton("Batal", null)
+                            .setPositiveButton("Buka Setelan", (d, w) -> {
+                                try {
+                                    waitingInstallPermission = true;
+                                    startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                            Uri.parse("package:" + getPackageName())));
+                                } catch (ActivityNotFoundException e) {
+                                    waitingInstallPermission = false;
+                                    Toast.makeText(MainActivity.this, "Tidak bisa membuka Setelan", Toast.LENGTH_SHORT).show();
+                                }
+                            })
+                            .show();
+                });
+            }
+
+            @Override
+            public void onProgress(int pct) {
+                runOnUiThread(() -> {
+                    if (!destroyed && updating) msg.setText(pct >= 0 ? "Mengunduh… " + pct + "%" : "Mengunduh…");
+                });
+            }
+
+            @Override
+            public void onPromptShown() {
+                runOnUiThread(() -> {
+                    if (destroyed) return;
+                    msg.setText("Tekan \"Perbarui\" / \"Instal\" pada layar konfirmasi Android.");
+                    dismissUpdateDialog();
+                });
+            }
+
+            @Override
+            public void onFinished(boolean success, String error) {
+                runOnUiThread(() -> {
+                    if (destroyed) return;
+                    updating = false;
+                    dismissUpdateDialog();
+                    if (!success && error != null) {
+                        Toast.makeText(MainActivity.this, "Pembaruan gagal: " + error, Toast.LENGTH_LONG).show();
+                    }
+                });
+            }
+        });
+    }
+
+    private void dismissUpdateDialog() {
+        if (updateDialog != null && updateDialog.isShowing()) {
+            try { updateDialog.dismiss(); } catch (Exception ignored) {}
+        }
+        updateDialog = null;
+    }
+
+    /** Dipanggil di onResume: lanjutkan setelah izin diberikan, atau cek berkala. */
+    private void resumeUpdate() {
+        if (waitingInstallPermission) {
+            waitingInstallPermission = false;
+            if (Build.VERSION.SDK_INT < 26 || getPackageManager().canRequestPackageInstalls()) startUpdate();
+            return;
+        }
+        long last = getSharedPreferences(PREFS, MODE_PRIVATE).getLong(KEY_UPDATE_CHECKED, 0);
+        if (System.currentTimeMillis() - last > UPDATE_CHECK_EVERY) checkUpdate(false);
+    }
+
     // ---------------- Jembatan JavaScript ----------------
 
     private class Bridge {
@@ -782,6 +919,13 @@ public class MainActivity extends Activity {
         public boolean hasNfc() {
             return getPackageManager().hasSystemFeature(PackageManager.FEATURE_NFC);
         }
+
+        /** Cek pembaruan aplikasi sekarang (tombol di dashboard). */
+        @JavascriptInterface
+        public void checkAppUpdate() { runOnUiThread(() -> checkUpdate(true)); }
+
+        @JavascriptInterface
+        public String appVersion() { return MainActivity.this.appVersion(); }
 
         @JavascriptInterface
         public void startSpeech() { runOnUiThread(MainActivity.this::startSpeech); }
@@ -854,6 +998,7 @@ public class MainActivity extends Activity {
         super.onResume();
         webView.onResume();
         checkRouteChange();
+        resumeUpdate();
         // Belum dapat token (mis. gagal saat dibuka pertama): coba lagi tiap aplikasi dibuka kembali
         if (getSharedPreferences(PREFS, MODE_PRIVATE).getString(LiliyaMessagingService.PREF_TOKEN, null) == null) {
             pushAttempt = 0;
@@ -863,6 +1008,9 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        destroyed = true;
+        dismissUpdateDialog();
+        updater.cleanup(this);
         if (recognizer != null) recognizer.destroy();
         releaseTalk();
         stopTalkStream();

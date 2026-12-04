@@ -7,6 +7,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Cek saldo kartu e-money (SaldoActivity): baca kartu lewat NFC, HP tanpa NFC tetap bisa memasang -->
     <uses-permission android:name="android.permission.NFC" />
+    <!-- Pembaruan otomatis: unduh APK dari GitHub Releases lalu pasang (Android tetap minta konfirmasi) -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-feature android:name="android.hardware.nfc" android:required="false" />
     <!-- Editor video: menyimpan hasil ke Galeri di Android 8-9 (Android 10+ memakai MediaStore tanpa izin) -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
