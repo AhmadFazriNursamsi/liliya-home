@@ -16,7 +16,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="/static/css/liliya.css?v=20261121_r1">
-    <link rel="stylesheet" href="/static/css/home.css?v=20261203_v2">
+    <link rel="stylesheet" href="/static/css/home.css?v=20261204_v1">
 </head>
 <body class="state-idle">
     <div class="app-container" data-tab="assistant">
@@ -77,6 +77,15 @@
                 <button class="pill-btn primary" id="btn-add-device"><i class="fa-solid fa-plus"></i> Tambah</button>
             </div>
             <div id="door-lock" class="door-card" hidden></div>
+            <!-- Cek saldo kartu e-money lewat NFC (APK Liliya, HP ber-NFC) -->
+            <div class="edit-card" id="saldo-card" hidden>
+                <div class="edit-ico"><i class="fa-solid fa-credit-card"></i></div>
+                <div class="edit-txt">
+                    <strong>Cek saldo kartu</strong>
+                    <span id="saldo-card-sub">e-money, Flazz, TapCash, Brizzi. Tempel kartu ke HP.</span>
+                </div>
+                <button class="pill-btn primary" id="btn-saldo"><i class="fa-solid fa-wallet"></i> Cek</button>
+            </div>
             <div class="pill-row">
                 <button class="pill-btn" id="btn-all-on"><i class="fa-solid fa-lightbulb"></i> Semua nyala</button>
                 <button class="pill-btn" id="btn-all-off"><i class="fa-regular fa-lightbulb"></i> Semua mati</button>
@@ -245,7 +254,7 @@
         <button class="tab-btn" data-tab="radio"><i class="fa-solid fa-radio"></i><span>Radio</span></button>
     </nav>
 
-    <script src="/static/js/home.js?v=20261203_v2"></script>
+    <script src="/static/js/home.js?v=20261204_v1"></script>
     <script src="/static/js/tv-nav.js?v=20261030_v2"></script>
     <script>
 // =========================================================

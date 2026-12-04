@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pintasan saat ikon Liliya ditekan lama -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="cek_saldo"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_saldo"
+        android:shortcutLongLabel="@string/shortcut_saldo_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="id.laravelia.budi"
+            android:targetClass="id.laravelia.budi.SaldoActivity" />
+    </shortcut>
+</shortcuts>

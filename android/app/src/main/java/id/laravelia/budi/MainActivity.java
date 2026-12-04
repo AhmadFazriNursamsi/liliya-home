@@ -771,6 +771,18 @@ public class MainActivity extends Activity {
                     .putExtra(VideoEditorActivity.EXTRA_PICK, true)));
         }
 
+        /** Buka layar cek saldo kartu e-money (NFC). */
+        @JavascriptInterface
+        public void openSaldo() {
+            runOnUiThread(() -> startActivity(new Intent(MainActivity.this, SaldoActivity.class)));
+        }
+
+        /** HP punya NFC (kartu "Cek saldo" hanya ditampilkan bila true). */
+        @JavascriptInterface
+        public boolean hasNfc() {
+            return getPackageManager().hasSystemFeature(PackageManager.FEATURE_NFC);
+        }
+
         @JavascriptInterface
         public void startSpeech() { runOnUiThread(MainActivity.this::startSpeech); }
 

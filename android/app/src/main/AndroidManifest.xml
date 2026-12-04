@@ -5,6 +5,9 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Cek saldo kartu e-money (SaldoActivity): baca kartu lewat NFC, HP tanpa NFC tetap bisa memasang -->
+    <uses-permission android:name="android.permission.NFC" />
+    <uses-feature android:name="android.hardware.nfc" android:required="false" />
     <!-- Editor video: menyimpan hasil ke Galeri di Android 8-9 (Android 10+ memakai MediaStore tanpa izin) -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
 
@@ -46,7 +49,17 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
+            <!-- Tekan lama ikon Liliya -> "Cek Saldo" -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
+
+        <!-- Cek saldo kartu e-money lewat NFC, semuanya di HP (tanpa internet / STB) -->
+        <activity
+            android:name=".SaldoActivity"
+            android:exported="true"
+            android:label="Cek Saldo Kartu"
+            android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|uiMode" />
 
         <!-- Penampil dokumen: WhatsApp → "Buka dengan" / "Bagikan" → Liliya -->
         <activity

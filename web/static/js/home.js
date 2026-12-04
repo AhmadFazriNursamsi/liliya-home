@@ -2158,6 +2158,27 @@ const BudiHome = (() => {
         };
     })();
 
+    // ---------- Cek saldo kartu (APK Liliya + HP ber-NFC) ----------
+    (() => {
+        const card = document.getElementById('saldo-card');
+        const btn = document.getElementById('btn-saldo');
+        if (!card || !window.BudiAndroid) return;
+        if (BudiAndroid.openSaldo) {
+            if (BudiAndroid.hasNfc && !BudiAndroid.hasNfc()) return;
+            card.hidden = false;
+            btn.addEventListener('click', () => BudiAndroid.openSaldo());
+        } else {
+            // APK lama: tawarkan pembaruan
+            card.hidden = false;
+            card.classList.add('old');
+            document.getElementById('saldo-card-sub').textContent = 'Perbarui aplikasi Liliya untuk cek saldo e-money lewat NFC.';
+            btn.innerHTML = '<i class="fa-solid fa-download"></i> Perbarui';
+            btn.addEventListener('click', () => {
+                location.href = 'https://github.com/AhmadFazriNursamsi/liliya-home/releases/latest';
+            });
+        }
+    })();
+
     // ---------- Init ----------
     let initialTab = 'assistant';
     try { initialTab = (location.hash.replace('#', '') || localStorage.getItem('budi_tab') || 'assistant'); } catch (e) {}

@@ -1,0 +1,214 @@
+package id.laravelia.budi;
+
+import android.nfc.Tag;
+import android.nfc.tech.IsoDep;
+
+import java.io.IOException;
+import java.util.Arrays;
+import java.util.Locale;
+
+/**
+ * Pembaca saldo kartu uang elektronik Indonesia lewat NFC (ISO-DEP), hanya BACA.
+ * Tidak pernah menulis ke kartu dan tidak butuh internet.
+ *
+ * Urutan perintah APDU diadaptasi dari proyek sumber terbuka osp-kue-reader
+ * (github.com/muhakmal/osp-kue-reader, lisensi Apache-2.0) ke Java.
+ *
+ * Kartu yang dicoba: Mandiri e-money, BNI TapCash, BRI Brizzi, BCA Flazz (generasi 2), Bank DKI JakCard.
+ * Flazz generasi 1 terenkripsi: kartunya dikenali, tetapi saldonya hanya bisa dibaca aplikasi BCA.
+ */
+public final class EmoneyReader {
+
+    /** Batas wajar saldo kartu (Rp20 juta); di atas ini dianggap salah baca. */
+    private static final long MAX_SALDO = 20_000_000L;
+
+    public static final class Result {
+        public String cardName;     // null = kartu tidak dikenali
+        public long balance = -1;   // -1 = saldo tidak bisa dibaca
+        public String note;         // pesan tambahan untuk pengguna
+        public String uid = "";
+        public final StringBuilder log = new StringBuilder();
+
+        public boolean recognized() { return cardName != null; }
+        public boolean balanceKnown() { return balance >= 0; }
+    }
+
+    private interface Parser { boolean parse(IsoDep iso, Result r) throws IOException; }
+
+    private EmoneyReader() {}
+
+    public static Result read(Tag tag) {
+        Result r = new Result();
+        r.uid = hex(tag.getId());
+        r.log.append("Tech: ").append(Arrays.toString(tag.getTechList())).append('\n');
+        r.log.append("UID: ").append(r.uid).append('\n');
+        IsoDep iso = IsoDep.get(tag);
+        if (iso == null) {
+            r.log.append("Bukan kartu ISO-DEP\n");
+            return r;
+        }
+        try {
+            iso.connect();
+            iso.setTimeout(5000);
+            byte[] hist = iso.getHistoricalBytes();
+            if (hist != null) r.log.append("Historical: ").append(hex(hist)).append('\n');
+            Parser[] parsers = {
+                    EmoneyReader::mandiri,
+                    EmoneyReader::tapcash,
+                    EmoneyReader::brizzi,
+                    EmoneyReader::flazz,
+                    EmoneyReader::jakcard,
+            };
+            for (Parser p : parsers) {
+                try {
+                    if (p.parse(iso, r)) break;
+                } catch (IOException e) {
+                    // Kartu terlepas dari HP: berhenti, jangan lanjut ke pembaca lain
+                    if (!iso.isConnected()) throw e;
+                    r.log.append("Err: ").append(e).append('\n');
+                }
+            }
+        } catch (IOException e) {
+            r.log.append("Koneksi terputus: ").append(e).append('\n');
+            if (!r.recognized() || !r.balanceKnown()) r.note = "LEPAS";
+        } finally {
+            try { iso.close(); } catch (IOException ignored) {}
+        }
+        if (r.balanceKnown() && r.balance > MAX_SALDO) {
+            r.log.append("Saldo di luar batas wajar: ").append(r.balance).append('\n');
+            r.balance = -1;
+        }
+        return r;
+    }
+
+    // ---------------- Mandiri e-money ----------------
+
+    private static boolean mandiri(IsoDep iso, Result r) throws IOException {
+        if (!select(iso, r, "A000000018300001")
+                && !select(iso, r, "0000000000000001")) return false;
+        r.cardName = "Mandiri e-money";
+        // Cara 1: record 1 SFI 4, saldo = byte 12..15 (big-endian)
+        byte[] resp = send(iso, r, "00B2010400");
+        if (ok(resp) && resp.length - 2 >= 16) {
+            long v = be(resp, 12, 4);
+            if (v >= 0 && v <= MAX_SALDO) { r.balance = v; return true; }
+        }
+        // Cara 2: 00B5, saldo = 4 byte pertama (little-endian)
+        resp = send(iso, r, "00B500000A");
+        if (ok(resp) && resp.length - 2 >= 4) r.balance = le(resp, 0, 4);
+        return true;
+    }
+
+    // ---------------- BNI TapCash ----------------
+
+    private static boolean tapcash(IsoDep iso, Result r) throws IOException {
+        if (!select(iso, r, "112233445566")) return false;
+        r.cardName = "BNI TapCash";
+        byte[] resp = send(iso, r, "9032030000");
+        if (ok(resp) && resp.length >= 5) r.balance = be(resp, 2, 3);
+        return true;
+    }
+
+    // ---------------- BRI Brizzi (DESFire) ----------------
+
+    private static boolean brizzi(IsoDep iso, Result r) throws IOException {
+        byte[] sel = send(iso, r, "905A00000301000000");
+        if (!ok(sel) && !sw(sel, 0x91, 0x00)) return false;
+        byte[] resp = send(iso, r, "906C0000010000");
+        if (!sw(resp, 0x91, 0x00) || resp.length - 2 < 4) return false;
+        r.cardName = "BRI Brizzi";
+        r.balance = le(resp, 0, 4);
+        return true;
+    }
+
+    // ---------------- BCA Flazz ----------------
+
+    private static boolean flazz(IsoDep iso, Result r) throws IOException {
+        if (select(iso, r, "A0000000180F0000018001")) {
+            byte[] f = send(iso, r, "00A40100020200");
+            if (ok(f)) {
+                byte[] info = send(iso, r, "00B081008E");
+                if (ok(info)) {
+                    byte[] bal = send(iso, r, "803200030400000000");
+                    if (bal.length >= 4) {
+                        boolean gen2 = info.length > 4 && info[3] == 0;
+                        r.cardName = gen2 ? "BCA Flazz" : "BCA Flazz (lama)";
+                        if (bal.length >= 5) r.balance = be(bal, 1, 3);
+                        return true;
+                    }
+                }
+            }
+        }
+        if (select(iso, r, "A00000000386980701")) {
+            r.cardName = "BCA Flazz (generasi 1)";
+            r.note = "Saldo Flazz generasi 1 terkunci. Cek lewat aplikasi BCA mobile / Flazz, atau ganti ke kartu Flazz baru.";
+            return true;
+        }
+        return false;
+    }
+
+    // ---------------- Bank DKI JakCard ----------------
+
+    private static boolean jakcard(IsoDep iso, Result r) throws IOException {
+        byte[] sel = send(iso, r, "00A404000E315449432E49434153483031010100");
+        if (!ok(sel)) return false;
+        r.cardName = "JakCard (Bank DKI)";
+        byte[] resp = send(iso, r, "904C000004");
+        if (ok(resp) && resp.length >= 6) r.balance = be(resp, 0, 4);
+        return true;
+    }
+
+    // ---------------- Bantuan APDU ----------------
+
+    private static boolean select(IsoDep iso, Result r, String aid) throws IOException {
+        byte[] a = unhex(aid);
+        byte[] cmd = new byte[a.length + 6];
+        cmd[0] = 0x00; cmd[1] = (byte) 0xA4; cmd[2] = 0x04; cmd[3] = 0x00; cmd[4] = (byte) a.length;
+        System.arraycopy(a, 0, cmd, 5, a.length);
+        cmd[cmd.length - 1] = 0x00;
+        return ok(send(iso, r, cmd));
+    }
+
+    private static byte[] send(IsoDep iso, Result r, String cmd) throws IOException {
+        return send(iso, r, unhex(cmd));
+    }
+
+    private static byte[] send(IsoDep iso, Result r, byte[] cmd) throws IOException {
+        byte[] resp = iso.transceive(cmd);
+        if (resp == null) resp = new byte[0];
+        r.log.append("> ").append(hex(cmd)).append("\n< ").append(hex(resp)).append('\n');
+        return resp;
+    }
+
+    private static boolean ok(byte[] resp) { return sw(resp, 0x90, 0x00); }
+
+    private static boolean sw(byte[] resp, int sw1, int sw2) {
+        return resp != null && resp.length >= 2
+                && (resp[resp.length - 2] & 0xFF) == sw1 && (resp[resp.length - 1] & 0xFF) == sw2;
+    }
+
+    private static long be(byte[] b, int off, int len) {
+        long v = 0;
+        for (int i = 0; i < len; i++) v = (v << 8) | (b[off + i] & 0xFF);
+        return len == 4 ? (int) v : v; // 4 byte = int bertanda (saldo negatif = salah baca)
+    }
+
+    private static long le(byte[] b, int off, int len) {
+        long v = 0;
+        for (int i = len - 1; i >= 0; i--) v = (v << 8) | (b[off + i] & 0xFF);
+        return len == 4 ? (int) v : v;
+    }
+
+    static String hex(byte[] b) {
+        if (b == null) return "";
+        StringBuilder sb = new StringBuilder(b.length * 2);
+        for (byte x : b) sb.append(String.format(Locale.US, "%02X", x));
+        return sb.toString();
+    }
+
+    private static byte[] unhex(String s) {
+        byte[] out = new byte[s.length() / 2];
+        for (int i = 0; i < out.length; i++) out[i] = (byte) Integer.parseInt(s.substring(i * 2, i * 2 + 2), 16);
+        return out;
+    }
+}
