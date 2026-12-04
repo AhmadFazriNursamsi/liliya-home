@@ -19,6 +19,13 @@
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
+        <!-- Tombol "Top up" di Cek Saldo: buka aplikasi bank resmi bila terpasang -->
+        <package android:name="id.bni.wondr" />
+        <package android:name="src.com.bni" />
+        <package android:name="id.bmri.livin" />
+        <package android:name="com.bca" />
+        <package android:name="com.bca.mybca.omni.android" />
+        <package android:name="id.co.bri.brimo" />
     </queries>
 
     <application

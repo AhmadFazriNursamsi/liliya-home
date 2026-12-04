@@ -9,6 +9,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.nfc.NfcAdapter;
 import android.nfc.Tag;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
@@ -55,6 +56,8 @@ public class SaldoActivity extends Activity {
     private NfcAdapter nfc;
     private TextView iconView, statusView, nameView, balanceView, metaView, noteView;
     private Button actionBtn, detailBtn;
+    private TextView topupHint;
+    private boolean hasResult;
     private LinearLayout historyBox;
     private TextView historyTitle, historyHint;
     private String lastLog = "";
@@ -136,6 +139,11 @@ public class SaldoActivity extends Activity {
         btnLp.topMargin = dp(16);
         card.addView(actionBtn, btnLp);
 
+        topupHint = centered(text("", 12, MUTED, false));
+        topupHint.setPadding(dp(8), dp(8), dp(8), 0);
+        topupHint.setVisibility(View.GONE);
+        card.addView(topupHint, wide());
+
         detailBtn = new Button(this, null, android.R.attr.borderlessButtonStyle);
         detailBtn.setAllCaps(false);
         detailBtn.setTextSize(13);
@@ -172,11 +180,13 @@ public class SaldoActivity extends Activity {
             statusView.setText("HP ini tidak punya NFC, jadi tidak bisa membaca kartu e-money.");
             nameView.setVisibility(View.GONE);
             actionBtn.setVisibility(View.GONE);
+        topupHint.setVisibility(View.GONE);
         } else if (!nfc.isEnabled()) {
             iconView.setText("📴");
             statusView.setText("NFC di HP masih mati. Nyalakan dulu, lalu kembali ke sini.");
             nameView.setVisibility(View.GONE);
             actionBtn.setVisibility(View.VISIBLE);
+            topupHint.setVisibility(View.GONE);
             actionBtn.setText("Nyalakan NFC");
             actionBtn.setOnClickListener(v -> openNfcSettings());
         } else {
@@ -184,6 +194,7 @@ public class SaldoActivity extends Activity {
             statusView.setText("Tempelkan kartu ke bagian belakang HP (dekat kamera) dan tahan sebentar.");
             nameView.setVisibility(View.GONE);
             actionBtn.setVisibility(View.GONE);
+        topupHint.setVisibility(View.GONE);
         }
     }
 
@@ -195,12 +206,15 @@ public class SaldoActivity extends Activity {
         metaView.setVisibility(View.GONE);
         noteView.setVisibility(View.GONE);
         actionBtn.setVisibility(View.GONE);
+        topupHint.setVisibility(View.GONE);
     }
 
     private void showResult(EmoneyReader.Result r) {
         lastLog = r.log.toString();
+        hasResult = true; // tetap tampil saat kembali dari aplikasi bank / berbagi
         detailBtn.setVisibility(View.VISIBLE);
         actionBtn.setVisibility(View.GONE);
+        topupHint.setVisibility(View.GONE);
         noteView.setVisibility(View.GONE);
 
         if ("LEPAS".equals(r.note)) {
@@ -219,6 +233,8 @@ public class SaldoActivity extends Activity {
             metaView.setVisibility(View.GONE);
             return;
         }
+
+        showTopup(r.cardName);
 
         String key = cardKey(r);
         String label = savedLabel(key);
@@ -302,7 +318,7 @@ public class SaldoActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (!reading) showIdle();
+        if (!reading && !hasResult) showIdle();
         if (nfc != null && nfc.isEnabled()) {
             Bundle opts = new Bundle();
             opts.putInt(NfcAdapter.EXTRA_READER_PRESENCE_CHECK_DELAY, 1000);
@@ -341,6 +357,51 @@ public class SaldoActivity extends Activity {
                     ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.LONG_PRESS);
             showResult(fin);
         });
+    }
+
+    // ---------------- Top up lewat aplikasi bank ----------------
+
+    /** Aplikasi resmi per jenis kartu: {nama tampilan, paket...}. Paket pertama yang terpasang yang dibuka. */
+    private static String[] topupApps(String cardName) {
+        if (cardName.startsWith("BNI")) return new String[]{"wondr by BNI", "id.bni.wondr", "src.com.bni"};
+        if (cardName.startsWith("Mandiri")) return new String[]{"Livin' by Mandiri", "id.bmri.livin"};
+        if (cardName.startsWith("BCA")) return new String[]{"BCA mobile", "com.bca", "com.bca.mybca.omni.android"};
+        if (cardName.startsWith("BRI")) return new String[]{"BRImo", "id.co.bri.brimo"};
+        if (cardName.startsWith("JakCard")) return new String[]{"JakOne Mobile"};
+        return null;
+    }
+
+    private void showTopup(String cardName) {
+        String[] apps = topupApps(cardName);
+        if (apps == null) return;
+        String installed = installedPackage(apps);
+        actionBtn.setText(installed != null ? "Top up lewat " + apps[0] : "Top up (pasang " + apps[0] + ")");
+        actionBtn.setOnClickListener(v -> openTopup(apps));
+        actionBtn.setVisibility(View.VISIBLE);
+        topupHint.setText("Bayar top up di aplikasi bank, lalu tempel kartu di aplikasi itu agar saldo masuk ke kartu. Setelah itu cek lagi di sini.");
+        topupHint.setVisibility(View.VISIBLE);
+    }
+
+    private String installedPackage(String[] apps) {
+        for (int i = 1; i < apps.length; i++) {
+            if (getPackageManager().getLaunchIntentForPackage(apps[i]) != null) return apps[i];
+        }
+        return null;
+    }
+
+    private void openTopup(String[] apps) {
+        String pkg = installedPackage(apps);
+        if (pkg != null) {
+            startActivity(getPackageManager().getLaunchIntentForPackage(pkg));
+            return;
+        }
+        // Belum terpasang: buka Play Store (halaman aplikasi, atau pencarian bila paketnya tidak diketahui)
+        String q = apps.length > 1 ? "details?id=" + apps[1] : "search?q=" + Uri.encode(apps[0]) + "&c=apps";
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("market://" + q)));
+        } catch (Exception e) {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/" + q)));
+        }
     }
 
     private void openNfcSettings() {
