@@ -292,6 +292,10 @@ function renderMeta() {
     const dl = $('#btn-download');
     dl.href = `${API}/${encodeURIComponent(docId)}/original`;
     dl.hidden = false;
+    if (meta.compacted) {   // Hafizh memperkecil gambar sebelum dikirim lewat data seluler
+        dl.setAttribute('aria-label', 'Unduh file (gambar diperkecil)');
+        dl.title = 'Unduh file (gambar diperkecil)';
+    }
 }
 
 function showConverting() {

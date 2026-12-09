@@ -101,6 +101,7 @@ MIME_EXT = {
 
 ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,40}$")
 DEVICE_RE = re.compile(r"^[A-Za-z0-9_-]{32,128}$")
+SHA_RE = re.compile(r"^[0-9a-f]{64}$")
 HAFIZH_UPLOADS_PER_HOUR = 60     # per HP dan per alamat IP
 # Naikkan bila font/konversi di STB berubah: dokumen Office lama otomatis dikonversi ulang saat layanan mulai.
 # 2 = font pengganti Office (deploy/fontconfig, 3 Des 2026): teks PowerPoint tidak lagi melebar & bertumpuk.
@@ -375,6 +376,7 @@ class DocsManager:
         p, g = self.prefix, self._guard
         app.router.add_get(f"{p}/api/docs", g(self.handle_list))
         app.router.add_post(f"{p}/api/docs", g(self.handle_upload))
+        app.router.add_get(f"{p}/api/docs/lookup", g(self.handle_lookup))   # sebelum {id}
         app.router.add_get(f"{p}/api/docs/{{id}}", g(self.handle_meta))
         app.router.add_delete(f"{p}/api/docs/{{id}}", g(self.handle_delete))
         app.router.add_post(f"{p}/api/docs/{{id}}/retry", g(self.handle_retry))
@@ -500,7 +502,7 @@ class DocsManager:
     @staticmethod
     def _public(meta: dict) -> dict:
         return {k: meta.get(k) for k in ("id", "name", "ext", "kind", "size", "status", "error",
-                                          "created", "opened", "convert_seconds", "render")}
+                                          "created", "opened", "convert_seconds", "render", "compacted")}
 
     def _pdf_path(self, meta: dict) -> str:
         return os.path.join(self._dir(meta["id"]), "source.pdf" if meta["ext"] == "pdf" else "view.pdf")
@@ -559,9 +561,36 @@ class DocsManager:
             if os.path.exists(tmp):
                 os.unlink(tmp)
             return web.json_response({"error": f"Unggahan terputus: {e}"}, status=400)
-        return self._ingest(tmp, name, ext, size, head, sha.hexdigest(), request.get("hafizh_owner"))
+        # Hafizh memperkecil gambar Office di HP sebelum dikirim (data seluler): sidik file ASLI dicatat
+        # supaya file yang sama dikenali lagi lewat /lookup tanpa diunggah ulang
+        orig = (request.headers.get("X-Original-Sha256") or "").strip().lower()
+        orig = orig if SHA_RE.match(orig) else None
+        return self._ingest(tmp, name, ext, size, head, sha.hexdigest(), request.get("hafizh_owner"), orig)
 
-    def _ingest(self, tmp: str, name: str, ext: str, size: int, head: bytes, digest: str, owner=None):
+    def _find_same(self, digest: str, owner):
+        for meta in self._all_meta():
+            if meta.get("status") != "error" and meta.get("owner") == owner \
+                    and digest in (meta.get("sha256"), meta.get("orig_sha256")):
+                return meta
+        return None
+
+    async def handle_lookup(self, request):
+        """Isi file sudah pernah dibuka HP ini? Bila ya, langsung pakai tanpa unggah ulang."""
+        digest = request.query.get("sha256", "").strip().lower()
+        if not SHA_RE.match(digest):
+            return web.json_response({"error": "sha256 tidak valid"}, status=400)
+        meta = self._find_same(digest, request.get("hafizh_owner"))
+        if not meta:
+            return web.json_response({"found": False}, status=404, headers={"Cache-Control": "no-store"})
+        name = _clean_name(request.query.get("name", ""))
+        if name and os.path.splitext(name)[1].lstrip(".").lower() == meta.get("ext"):
+            meta["name"] = name
+        meta["opened"] = int(time.time())
+        self._save(meta)
+        return web.json_response(self._public(meta), headers={"Cache-Control": "no-store"})
+
+    def _ingest(self, tmp: str, name: str, ext: str, size: int, head: bytes, digest: str, owner=None,
+                orig_sha: str = None):
         """File sementara `tmp` menjadi dokumen (atau dipakai ulang bila isinya sudah pernah dibuka)."""
         if size == 0:
             os.unlink(tmp)
@@ -593,12 +622,12 @@ class DocsManager:
 
         now = int(time.time())
         # Isi sama sudah pernah dibuka: pakai hasil lama (langsung tampil), cukup perbarui nama & waktu
-        for meta in self._all_meta():
-            if meta.get("sha256") == digest and meta.get("status") != "error" and meta.get("owner") == owner:
-                os.unlink(tmp)
-                meta.update(name=name, opened=now)
-                self._save(meta)
-                return web.json_response(self._public(meta))
+        meta = self._find_same(digest, owner) or (orig_sha and self._find_same(orig_sha, owner))
+        if meta:
+            os.unlink(tmp)
+            meta.update(name=name, opened=now)
+            self._save(meta)
+            return web.json_response(self._public(meta))
 
         doc_id = secrets.token_urlsafe(12)
         os.makedirs(self._dir(doc_id))
@@ -607,6 +636,8 @@ class DocsManager:
                 "created": now, "opened": now, "status": "converting", "error": None}
         if owner:
             meta["owner"] = owner
+        if orig_sha and orig_sha != digest:
+            meta.update(orig_sha256=orig_sha, compacted=True)
         if ext in NO_CONVERT:
             meta["status"] = "ready"        # PDF, gambar, EPUB, Markdown, teks & arsip ditampilkan apa adanya
         elif ext in extra.OOXML_OR_OLE and extra.office_encrypted(os.path.join(self._dir(doc_id), f"source.{ext}")):
