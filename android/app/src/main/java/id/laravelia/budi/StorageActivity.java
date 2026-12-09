@@ -637,7 +637,7 @@ public class StorageActivity extends Activity {
         }
         long total = sum;
         new Thread(() -> {
-            boolean home = ServerRoute.isServerReachable(ServerRoute.LAN_URL);
+            boolean home = ServerRoute.isLiliyaReachable(ServerRoute.LAN_URL);
             ui(() -> {
                 if (!home) {
                     new AlertDialog.Builder(this).setTitle("Belum di WiFi rumah")

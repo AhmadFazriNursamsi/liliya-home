@@ -342,7 +342,7 @@ public class DriveMoveActivity extends Activity {
         startBtn.setEnabled(false);
         startBtn.setText("Memeriksa WiFi rumah…");
         new Thread(() -> {
-            boolean home = ServerRoute.isServerReachable(ServerRoute.LAN_URL);
+            boolean home = ServerRoute.isLiliyaReachable(ServerRoute.LAN_URL);
             runOnUiThread(() -> {
                 startBtn.setEnabled(true);
                 startBtn.setText("Mulai pindahkan");

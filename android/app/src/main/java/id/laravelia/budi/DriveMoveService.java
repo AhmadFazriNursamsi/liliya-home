@@ -146,7 +146,7 @@ public class DriveMoveService extends Service {
     }
 
     private void run() {
-        if (!ServerRoute.isServerReachable(ServerRoute.LAN_URL)) {
+        if (!ServerRoute.isLiliyaReachable(ServerRoute.LAN_URL)) {
             finish("Tidak tersambung ke WiFi rumah. Sambungkan dulu, lalu mulai lagi.");
             return;
         }
