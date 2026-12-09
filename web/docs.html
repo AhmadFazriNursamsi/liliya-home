@@ -258,7 +258,17 @@ const ICON = {
     download: '<svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
     retry: '<svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>'
 };
-function showState(html) { card.innerHTML = html; state.hidden = false; }
+// Aplikasi Hafizh menampilkan SATU kartu tunggu (native) dari kirim sampai dokumen tampil: selama penampil
+// masih memuat, teks status diteruskan ke aplikasi; begitu isi/galat/sandi tampil, aplikasi membuka WebView.
+const appCard = window.LiliyaDoc && typeof LiliyaDoc.loading === 'function';
+function appLoading(text, pct = -1) { if (appCard) try { LiliyaDoc.loading(text, Math.round(pct)); } catch (_) { } }
+function appShown() { if (appCard) try { LiliyaDoc.shown(); } catch (_) { } }
+function showState(html) {
+    card.innerHTML = html; state.hidden = false;
+    if (card.querySelector('.spinner')) appLoading(card.querySelector('h1')?.textContent || 'Membuka dokumen…');
+    else appShown();
+}
+function hideState() { state.hidden = true; appShown(); }
 function originalLink(label = 'Unduh file asli') { return `<a class="btn" href="${API}/${encodeURIComponent(docId)}/original">${ICON.download}${label}</a>`; }
 
 async function api(path, opts) {
@@ -306,6 +316,7 @@ function showConverting() {
             <div class="elapsed"></div>`);
     }
     card.querySelector('.elapsed').textContent = secs >= 3 ? `${secs} detik` : '';
+    appLoading('Menyiapkan dokumen…' + (secs >= 3 ? ` ${secs} detik` : ''));
 }
 
 function showError(msg, retry) {
@@ -362,7 +373,7 @@ async function openArchive() {
     }
     if (data.need_password || (data.encrypted && !data.unlocked && data.entries.some(x => x.enc))) return askArchivePassword(false, data);
     arcEntries = data.entries;
-    state.hidden = true;
+    hideState();
     const view = $('#archiveView');
     view.hidden = false;
     const many = arcEntries.length > 12;
@@ -467,7 +478,7 @@ function askOfficePassword(wrong, msg) {
 function showTextView() {
     $('#viewer').hidden = true;
     $('#textView').hidden = false;
-    state.hidden = true;
+    hideState();
     container.hidden = false;
     $('#pages').hidden = true;
     document.querySelector('.controls .sep').hidden = true;
@@ -554,7 +565,7 @@ async function openText() {
     }
     $('#viewer').hidden = true;
     view.hidden = false;
-    state.hidden = true;
+    hideState();
     container.hidden = false;
     $('#pages').hidden = true;
     document.querySelector('.controls .sep').hidden = true;
@@ -597,6 +608,7 @@ async function openPdf(password) {
     task.onProgress = ({ loaded, total }) => {
         const bar = card.querySelector('.bar-progress span');
         if (bar && total) bar.style.width = Math.min(100, loaded / total * 100) + '%';
+        if (total) appLoading('Memuat dokumen… ' + Math.min(100, Math.round(loaded / total * 100)) + '%', loaded / total * 100);
     };
     let pdf;
     try {
@@ -631,7 +643,7 @@ function setupViewer(pdf) {
 
     eventBus.on('pagesinit', () => {
         pdfViewer.currentScaleValue = (meta.kind === 'slides' && innerWidth > innerHeight) ? 'page-fit' : 'page-width';
-        state.hidden = true;
+        hideState();
         $('#controls').hidden = false;
         $('#btn-search').hidden = false;
     });

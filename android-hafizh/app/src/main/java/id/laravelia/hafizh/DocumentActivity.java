@@ -352,12 +352,28 @@ public class DocumentActivity extends Activity {
         }
     }
 
+    /**
+     * Penampil dimuat di belakang kartu tunggu (INVISIBLE tetap memuat & menjalankan JS). Penampil web
+     * meneruskan statusnya lewat LiliyaDoc.loading() dan memanggil LiliyaDoc.shown() saat isi/galat/sandi
+     * tampil: jadi hanya ada SATU layar tunggu dari kirim sampai dokumen terbuka.
+     */
     private void openViewer(String id) {
         viewerShown = true;
-        card.setVisibility(View.GONE);
-        webView.setVisibility(View.VISIBLE);
+        webRevealed = false;
+        bridgeSeen = false;
+        showProgress("Membuka dokumen…", -1);
+        webView.setVisibility(View.INVISIBLE);
         Access.installCookies(this);
         webView.loadUrl(base + Access.VIEWER + Uri.encode(id) + "?app=1");
+    }
+
+    private boolean webRevealed, bridgeSeen;
+
+    private void revealWeb() {
+        if (webRevealed || !viewerShown) return;
+        webRevealed = true;
+        card.setVisibility(View.GONE);
+        webView.setVisibility(View.VISIBLE);
     }
 
     // ---------------- Tampilan status (native, tampil instan) ----------------
@@ -475,6 +491,7 @@ public class DocumentActivity extends Activity {
         if (docUri == null) nameView.setText(title);
         card.setVisibility(View.VISIBLE);
         webView.setVisibility(View.GONE);
+        viewerShown = false;    // pesan galat tidak boleh tertimpa penampil yang muncul belakangan
         statusView.setText(docUri == null ? message : title + "\n" + message);
         progress.setVisibility(View.GONE);
         primaryBtn.setVisibility(canRetry ? View.VISIBLE : View.GONE);
@@ -518,6 +535,8 @@ public class DocumentActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 CookieManager.getInstance().flush();
+                // Pengaman: penampil lama/yang gagal memanggil jembatan tetap ditampilkan
+                view.postDelayed(() -> { if (!bridgeSeen) revealWeb(); }, 4000);
             }
 
             @Override
@@ -550,6 +569,24 @@ public class DocumentActivity extends Activity {
     private class Bridge {
         @JavascriptInterface
         public void close() { runOnUiThread(DocumentActivity.this::closeToHome); }
+
+        /** Penampil masih memuat: teruskan ke kartu tunggu native. pct < 0 = tanpa persen. */
+        @JavascriptInterface
+        public void loading(String text, int pct) {
+            runOnUiThread(() -> {
+                bridgeSeen = true;
+                if (!webRevealed && viewerShown && !cancelled) showProgress(text, Math.min(100, pct));
+            });
+        }
+
+        /** Isi dokumen (atau pesan galat/permintaan sandi) sudah tampil di penampil. */
+        @JavascriptInterface
+        public void shown() {
+            runOnUiThread(() -> {
+                bridgeSeen = true;
+                revealWeb();
+            });
+        }
     }
 
     private void closeToHome() {
