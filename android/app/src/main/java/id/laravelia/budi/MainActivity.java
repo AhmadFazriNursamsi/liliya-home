@@ -914,6 +914,12 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> startActivity(new Intent(MainActivity.this, SaldoActivity.class)));
         }
 
+        /** Buka layar Bersihkan Memori HP (cache, file besar, hapus). */
+        @JavascriptInterface
+        public void openStorage() {
+            runOnUiThread(() -> startActivity(new Intent(MainActivity.this, StorageActivity.class)));
+        }
+
         /** HP punya NFC (kartu "Cek saldo" hanya ditampilkan bila true). */
         @JavascriptInterface
         public boolean hasNfc() {

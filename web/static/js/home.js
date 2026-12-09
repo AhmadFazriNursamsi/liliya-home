@@ -2179,6 +2179,26 @@ const BudiHome = (() => {
         }
     })();
 
+    // ---------- Bersihkan memori HP (APK Liliya) ----------
+    (() => {
+        const card = document.getElementById('storage-card');
+        const btn = document.getElementById('btn-storage');
+        if (!card || !window.BudiAndroid) return;
+        card.hidden = false;
+        if (BudiAndroid.openStorage) {
+            btn.addEventListener('click', () => BudiAndroid.openStorage());
+        } else {
+            // APK lama: tawarkan pembaruan
+            card.classList.add('old');
+            document.getElementById('storage-card-sub').textContent = 'Perbarui aplikasi Liliya untuk membersihkan memori HP.';
+            btn.innerHTML = '<i class="fa-solid fa-download"></i> Perbarui';
+            btn.addEventListener('click', () => {
+                if (BudiAndroid.checkAppUpdate) BudiAndroid.checkAppUpdate();
+                else location.href = 'https://github.com/AhmadFazriNursamsi/liliya-home/releases/latest';
+            });
+        }
+    })();
+
     // ---------- Init ----------
     let initialTab = 'assistant';
     try { initialTab = (location.hash.replace('#', '') || localStorage.getItem('budi_tab') || 'assistant'); } catch (e) {}
