@@ -13,6 +13,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.SystemClock;
 import android.provider.OpenableColumns;
 import android.view.Gravity;
 import android.view.View;
@@ -35,12 +36,16 @@ import android.widget.Toast;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.FileNotFoundException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
+import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Locale;
@@ -148,45 +153,148 @@ public class DocumentActivity extends Activity {
         showProgress("Menghubungkan ke Liliya…", -1);
         new Thread(() -> {
             if (resolve || base == null) base = ServerRoute.resolveBlocking(this);
-            upload();
+            File copy = null, small = null;
+            try {
+                // 1) Salin ke cache sambil menghitung sidik (sha256) isi ASLI
+                ui(() -> showProgress("Memeriksa dokumen…", -1));
+                copy = new File(getCacheDir(), "kirim-" + System.nanoTime());
+                String sha = copyAndHash(copy);
+                if (sha == null || cancelled) return;
+                docSize = copy.length();
+
+                // 2) Sudah pernah dibuka? Langsung tampil tanpa dikirim ulang
+                String found = lookup(sha);
+                if (cancelled) return;
+                if (LOGIN.equals(found)) {
+                    ui(this::promptLogin);
+                    return;
+                }
+                if (found != null) {
+                    ui(() -> openViewer(found));
+                    return;
+                }
+
+                // 3) Lewat internet: perkecil gambar di file Office dulu (file asli di HP tidak diubah)
+                File toSend = copy;
+                boolean viaInternet = !ServerRoute.LAN_URL.equals(base);
+                if (viaInternet && OfficeCompactor.supports(ext()) && copy.length() > COMPACT_MIN_BYTES) {
+                    ui(() -> showProgress("Memperkecil gambar di dokumen…", -1));
+                    small = new File(getCacheDir(), "kecil-" + System.nanoTime());
+                    final long before = copy.length();
+                    boolean ok = OfficeCompactor.compact(copy, small, (done, total) -> {
+                        int pct = total > 0 ? done * 100 / total : -1;
+                        ui(() -> showProgress("Memperkecil gambar di dokumen… " + done + "/" + total, pct));
+                    });
+                    if (cancelled) return;
+                    if (ok) {
+                        toSend = small;
+                        final long after = small.length();
+                        ui(() -> Toast.makeText(this, "Ukuran dikirim " + mb(before) + " → " + mb(after), Toast.LENGTH_SHORT).show());
+                    }
+                }
+                upload(toSend, sha);
+            } finally {
+                if (copy != null) copy.delete();
+                if (small != null) small.delete();
+            }
         }).start();
     }
 
-    private void upload() {
+    private static final long COMPACT_MIN_BYTES = 2L * 1024 * 1024;
+    private static final String LOGIN = "\u0000login";
+
+    private static String mb(long bytes) {
+        return String.format(Locale.ROOT, "%.1f MB", bytes / 1048576.0);
+    }
+
+    private void addSession(HttpURLConnection c) {
+        String cookie = CookieManager.getInstance().getCookie(base);
+        if (cookie != null) c.setRequestProperty("Cookie", cookie);
+        c.setRequestProperty("User-Agent", "BudiAndroid/" + appVersion());
+    }
+
+    /** Menyalin dokumen ke {@code dst} dan mengembalikan sha256 hex; null bila gagal (pesan sudah ditampilkan). */
+    private String copyAndHash(File dst) {
+        try (InputStream in = getContentResolver().openInputStream(docUri); OutputStream out = new FileOutputStream(dst)) {
+            if (in == null) throw new FileNotFoundException();
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] buf = new byte[64 * 1024];
+            long total = 0;
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                if (cancelled) return null;
+                total += n;
+                if (total > MAX_BYTES) {
+                    ui(() -> showProblem("File terlalu besar", "Maksimal 50 MB.", false));
+                    return null;
+                }
+                md.update(buf, 0, n);
+                out.write(buf, 0, n);
+            }
+            StringBuilder hex = new StringBuilder();
+            for (byte b : md.digest()) hex.append(String.format(Locale.ROOT, "%02x", b));
+            return hex.toString();
+        } catch (SecurityException | FileNotFoundException e) {
+            ui(() -> showProblem("File tidak bisa dibaca", "Liliya tidak mendapat izin membaca file ini. Coba lewat tombol Bagikan di WhatsApp.", false));
+        } catch (Exception e) {
+            ui(() -> showProblem("File tidak bisa dibaca", String.valueOf(e.getMessage()), true));
+        }
+        return null;
+    }
+
+    /** Id dokumen bila isi yang sama sudah ada; LOGIN bila perlu masuk dulu; null bila belum ada. */
+    private String lookup(String sha) {
         HttpURLConnection c = null;
         try {
+            c = (HttpURLConnection) new URL(base + "/api/docs/lookup?sha256=" + sha
+                    + "&name=" + URLEncoder.encode(docName, "UTF-8").replace("+", "%20")).openConnection();
+            c.setConnectTimeout(10000);
+            c.setReadTimeout(15000);
+            c.setInstanceFollowRedirects(false);
+            addSession(c);
+            int code = c.getResponseCode();
+            if (code == 401) return LOGIN;
+            if (code != 200) return null;
+            String id = new JSONObject(readBody(c.getInputStream())).optString("id", "");
+            return id.matches("[A-Za-z0-9_-]{1,64}") ? id : null;
+        } catch (Exception e) {
+            return null;    // tidak fatal: lanjut unggah biasa
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
+    private void upload(File file, String originalSha) {
+        HttpURLConnection c = null;
+        try {
+            long size = file.length();
             c = (HttpURLConnection) new URL(base + "/api/docs").openConnection();
             c.setRequestMethod("POST");
             c.setDoOutput(true);
             c.setConnectTimeout(10000);
             c.setReadTimeout(120000);
             c.setInstanceFollowRedirects(false);
-            c.setChunkedStreamingMode(64 * 1024);   // ukuran dari penyedia tidak selalu akurat
-            String cookie = CookieManager.getInstance().getCookie(base);
-            if (cookie != null) c.setRequestProperty("Cookie", cookie);
+            c.setFixedLengthStreamingMode(size);
+            addSession(c);
             c.setRequestProperty("Content-Type", docMime != null ? docMime : "application/octet-stream");
             c.setRequestProperty("X-Filename", URLEncoder.encode(docName, "UTF-8").replace("+", "%20"));
-            c.setRequestProperty("User-Agent", "BudiAndroid/" + appVersion());
+            c.setRequestProperty("X-Original-Sha256", originalSha);
 
             long sent = 0;
-            int lastPct = -1;
-            try (InputStream in = getContentResolver().openInputStream(docUri); OutputStream out = c.getOutputStream()) {
-                if (in == null) throw new FileNotFoundException();
-                byte[] buf = new byte[64 * 1024];
+            long started = SystemClock.elapsedRealtime(), lastUi = 0;
+            try (InputStream in = new FileInputStream(file); OutputStream out = c.getOutputStream()) {
+                byte[] buf = new byte[32 * 1024];
                 int n;
                 while ((n = in.read(buf)) > 0) {
                     if (cancelled) return;
                     out.write(buf, 0, n);
                     sent += n;
-                    if (sent > MAX_BYTES) {
-                        ui(() -> showProblem("File terlalu besar", "Maksimal 50 MB.", false));
-                        return;
-                    }
-                    int pct = docSize > 0 ? (int) Math.min(100, sent * 100 / docSize) : -1;
-                    if (pct != lastPct) {
-                        lastPct = pct;
-                        long s = sent;
-                        ui(() -> showProgress(pct >= 0 ? "Mengirim ke Liliya… " + pct + "%" : "Mengirim ke Liliya… " + (s / 1024) + " KB", pct));
+                    long now = SystemClock.elapsedRealtime();
+                    if (now - lastUi >= 500 || sent == size) {
+                        lastUi = now;
+                        int pct = size > 0 ? (int) Math.min(100, sent * 100 / size) : -1;
+                        String msg = "Mengirim ke Liliya… " + pct + "%" + eta(sent, size, now - started);
+                        ui(() -> showProgress(msg, pct));
                     }
                 }
             }
@@ -206,8 +314,6 @@ public class DocumentActivity extends Activity {
                 String m = msg;
                 ui(() -> showProblem("Dokumen tidak bisa dibuka", m, code >= 500));
             }
-        } catch (SecurityException | FileNotFoundException e) {
-            ui(() -> showProblem("File tidak bisa dibaca", "Liliya tidak mendapat izin membaca file ini. Coba lewat tombol Bagikan di WhatsApp.", false));
         } catch (Exception e) {
             if (cancelled) return;
             String where = ServerRoute.LAN_URL.equals(base) ? "lewat WiFi rumah" : "lewat internet";
@@ -215,6 +321,14 @@ public class DocumentActivity extends Activity {
         } finally {
             if (c != null) c.disconnect();
         }
+    }
+
+    /** Perkiraan sisa waktu, mis. " · ±2 menit lagi" (kosong di detik-detik awal saat kecepatan belum stabil). */
+    static String eta(long sent, long size, long elapsedMs) {
+        if (elapsedMs < 3000 || sent <= 0 || sent >= size) return "";
+        long left = (long) ((size - sent) * (elapsedMs / (double) sent) / 1000);
+        if (left < 60) return " · ±" + Math.max(5, (left + 4) / 5 * 5) + " detik lagi";
+        return " · ±" + Math.round(left / 60.0) + " menit lagi";
     }
 
     private static String readBody(InputStream in) {
@@ -239,11 +353,27 @@ public class DocumentActivity extends Activity {
         Toast.makeText(this, "Masuk dulu untuk membuka dokumen", Toast.LENGTH_SHORT).show();
     }
 
+    /**
+     * Penampil dimuat di belakang kartu tunggu (INVISIBLE tetap memuat & menjalankan JS). Penampil web
+     * meneruskan statusnya lewat LiliyaDoc.loading() dan memanggil LiliyaDoc.shown() saat isi/galat/sandi
+     * tampil: jadi hanya ada SATU layar tunggu dari kirim sampai dokumen terbuka.
+     */
     private void openViewer(String id) {
         viewerShown = true;
+        webRevealed = false;
+        bridgeSeen = false;
+        showProgress("Membuka dokumen…", -1);
+        webView.setVisibility(View.INVISIBLE);
+        webView.loadUrl(base + "/docs/" + Uri.encode(id) + "?app=1");
+    }
+
+    private boolean webRevealed, bridgeSeen;
+
+    private void revealWeb() {
+        if (webRevealed || !viewerShown) return;
+        webRevealed = true;
         card.setVisibility(View.GONE);
         webView.setVisibility(View.VISIBLE);
-        webView.loadUrl(base + "/docs/" + Uri.encode(id) + "?app=1");
     }
 
     // ---------------- Tampilan status (native, tampil instan) ----------------
@@ -359,6 +489,7 @@ public class DocumentActivity extends Activity {
         if (docUri == null) nameView.setText(title);
         card.setVisibility(View.VISIBLE);
         webView.setVisibility(View.GONE);
+        viewerShown = false;    // pesan galat tidak boleh tertimpa penampil yang muncul belakangan
         statusView.setText(docUri == null ? message : title + "\n" + message);
         progress.setVisibility(View.GONE);
         primaryBtn.setVisibility(canRetry ? View.VISIBLE : View.GONE);
@@ -401,6 +532,8 @@ public class DocumentActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 CookieManager.getInstance().flush();
+                // Pengaman: penampil yang gagal memanggil jembatan tetap ditampilkan
+                if (viewerShown) view.postDelayed(() -> { if (!bridgeSeen) revealWeb(); }, 4000);
                 if (awaitingLogin && url != null && url.contains(RESUME_PATH)) {
                     awaitingLogin = false;
                     webView.setVisibility(View.GONE);
@@ -438,6 +571,24 @@ public class DocumentActivity extends Activity {
     private class Bridge {
         @JavascriptInterface
         public void close() { runOnUiThread(DocumentActivity.this::finish); }
+
+        /** Penampil masih memuat: teruskan ke kartu tunggu native. pct < 0 = tanpa persen. */
+        @JavascriptInterface
+        public void loading(String text, int pct) {
+            runOnUiThread(() -> {
+                bridgeSeen = true;
+                if (!webRevealed && viewerShown && !cancelled) showProgress(text, Math.min(100, pct));
+            });
+        }
+
+        /** Isi dokumen (atau pesan galat/permintaan sandi) sudah tampil di penampil. */
+        @JavascriptInterface
+        public void shown() {
+            runOnUiThread(() -> {
+                bridgeSeen = true;
+                revealWeb();
+            });
+        }
     }
 
     private String appVersion() {
