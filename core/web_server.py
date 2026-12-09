@@ -14,6 +14,7 @@ from core.docs import DocsManager
 from core.unduh import UnduhManager
 from core.radio import RadioManager
 from core.door_lock import DoorLockManager
+from core.drive_move import DriveMoveManager
 
 class WebServer:
     def __init__(self, config, event_bridge=None, smart_home_db=None, host="0.0.0.0", port=8080):
@@ -38,6 +39,7 @@ class WebServer:
         self.docs = DocsManager(config, self.base_dir)
         self.hafizh_docs = DocsManager(config, self.base_dir, hafizh=True, lock_source=self.docs)
         self.unduh = UnduhManager(config, self.base_dir)
+        self.drive_move = DriveMoveManager(config)
         self.radio = RadioManager(lambda: getattr(self.event_bridge, "media_player", None))
         self.door_lock = DoorLockManager(config, self.base_dir)
         self.door_lock.push = self.push
@@ -90,6 +92,8 @@ class WebServer:
         # Unduh video dari link (TikTok tanpa watermark, YouTube, Instagram, dll.)
         self.unduh.register_routes(self.app)
         self.radio.register_routes(self.app)
+        # APK Liliya: pindahkan file HP ke Google Drive lewat STB (WiFi rumah saja)
+        self.drive_move.register_routes(self.app)
 
         # Kunci pintu pintar (ESP32 RFID + servo + sensor pintu)
         self.door_lock.register_routes(self.app)

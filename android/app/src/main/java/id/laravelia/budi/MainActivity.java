@@ -914,6 +914,12 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> startActivity(new Intent(MainActivity.this, SaldoActivity.class)));
         }
 
+        /** Buka layar Pindah ke Google Drive (kirim lewat STB, hapus dari HP setelah cocok). */
+        @JavascriptInterface
+        public void openDriveMove() {
+            runOnUiThread(() -> startActivity(new Intent(MainActivity.this, DriveMoveActivity.class)));
+        }
+
         /** Buka layar Bersihkan Memori HP (cache, file besar, hapus). */
         @JavascriptInterface
         public void openStorage() {

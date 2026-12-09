@@ -2199,6 +2199,25 @@ const BudiHome = (() => {
         }
     })();
 
+    // ---------- Pindah ke Google Drive (APK Liliya) ----------
+    (() => {
+        const card = document.getElementById('drive-card');
+        const btn = document.getElementById('btn-drive');
+        if (!card || !window.BudiAndroid) return;
+        card.hidden = false;
+        if (BudiAndroid.openDriveMove) {
+            btn.addEventListener('click', () => BudiAndroid.openDriveMove());
+        } else {
+            card.classList.add('old');
+            document.getElementById('drive-card-sub').textContent = 'Perbarui aplikasi Liliya untuk memindahkan file ke Google Drive.';
+            btn.innerHTML = '<i class="fa-solid fa-download"></i> Perbarui';
+            btn.addEventListener('click', () => {
+                if (BudiAndroid.checkAppUpdate) BudiAndroid.checkAppUpdate();
+                else location.href = 'https://github.com/AhmadFazriNursamsi/liliya-home/releases/latest';
+            });
+        }
+    })();
+
     // ---------- Init ----------
     let initialTab = 'assistant';
     try { initialTab = (location.hash.replace('#', '') || localStorage.getItem('budi_tab') || 'assistant'); } catch (e) {}

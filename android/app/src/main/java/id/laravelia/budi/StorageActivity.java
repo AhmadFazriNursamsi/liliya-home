@@ -246,6 +246,16 @@ public class StorageActivity extends Activity {
         none.setPadding(dp(8), dp(8), dp(12), dp(8));
         none.setOnClickListener(v -> { selected.clear(); renderList(); });
         selectBar.addView(none);
+        Button driveBtn = new Button(this);
+        driveBtn.setAllCaps(false);
+        driveBtn.setText("☁ Ke Drive");
+        driveBtn.setTextColor(BROWN);
+        driveBtn.setBackground(round(Color.WHITE, 20, 0));
+        driveBtn.setPadding(dp(14), 0, dp(14), 0);
+        driveBtn.setOnClickListener(v -> moveToDrive());
+        LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(42));
+        dLp.rightMargin = dp(8);
+        selectBar.addView(driveBtn, dLp);
         deleteBtn = new Button(this);
         deleteBtn.setAllCaps(false);
         deleteBtn.setText("Hapus");
@@ -610,6 +620,46 @@ public class StorageActivity extends Activity {
                 .setNegativeButton("Batal", null)
                 .setPositiveButton("Hapus", (d, w) -> deleteSelected())
                 .show();
+    }
+
+    /** File terpilih dipindah ke Google Drive lewat STB (WiFi rumah), lalu dihapus dari HP setelah cocok. */
+    private void moveToDrive() {
+        if (selected.isEmpty()) return;
+        if (DriveMoveService.STATE.running) {
+            startActivity(new Intent(this, DriveMoveActivity.class));
+            return;
+        }
+        List<String> paths = new ArrayList<>();
+        long sum = 0;
+        for (Item i : selected) {
+            paths.add(i.file.getAbsolutePath());
+            sum += i.size;
+        }
+        long total = sum;
+        new Thread(() -> {
+            boolean home = ServerRoute.isServerReachable(ServerRoute.LAN_URL);
+            ui(() -> {
+                if (!home) {
+                    new AlertDialog.Builder(this).setTitle("Belum di WiFi rumah")
+                            .setMessage("Pindah ke Google Drive hanya bisa saat HP tersambung WiFi rumah (lewat STB).")
+                            .setPositiveButton("Oke", null).show();
+                    return;
+                }
+                new AlertDialog.Builder(this)
+                        .setTitle("Pindahkan " + paths.size() + " file (" + human(total) + ") ke Google Drive?")
+                        .setMessage("File dikirim ke Drive folder \"HP Liliya\", lalu dihapus dari HP setelah terbukti tersimpan utuh.")
+                        .setNegativeButton("Batal", null)
+                        .setPositiveButton("Pindahkan", (d, w) -> {
+                            DriveMoveService.start(this, paths, true);
+                            selected.clear();
+                            items.clear();          // dipindai ulang saat kembali ke layar ini
+                            renderChips();
+                            renderList();
+                            startActivity(new Intent(this, DriveMoveActivity.class));
+                        })
+                        .show();
+            });
+        }).start();
     }
 
     private void deleteSelected() {
