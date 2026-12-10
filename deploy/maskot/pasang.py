@@ -2,7 +2,8 @@
 #   python3 pasang.py <folder-out>
 # Butuh: Pillow, cwebp. Menulis web/static/img/lili3d-*.webp dan mengganti <svg class="hero-face"> di web/index.html.
 import json, os, subprocess, sys
-from PIL import Image
+import numpy as np
+from PIL import Image, ImageFilter
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 SRC = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), 'out'))
@@ -14,8 +15,32 @@ HV = H + EXT
 E = c['eyes']
 
 
-def webp(src_png, name, crop=None, q=80):
+def grade(im, sat=1.9, warm=1.5, bright=1.15):
+    """Warna bulu lebih pekat & hangat (render Blender cenderung pucat keabuan)."""
+    al = im.getchannel('A')
+    x = np.asarray(im.convert('RGB')).astype(float) / 255
+    x = np.clip(x * bright, 0, 1)
+    lum = (x @ [0.299, 0.587, 0.114])[..., None]
+    x = np.clip(lum + (x - lum) * sat, 0, 1)
+    hi = np.clip((lum[..., 0] - 0.45) / 0.5, 0, 1)
+    x[..., 0] = np.clip(x[..., 0] + 0.06 * warm * hi, 0, 1)
+    x[..., 1] = np.clip(x[..., 1] + 0.02 * warm * hi, 0, 1)
+    x[..., 2] = np.clip(x[..., 2] - 0.04 * warm * hi, 0, 1)
+    out = Image.fromarray((x * 255).astype('uint8'), 'RGB')
+    out.putalpha(al)
+    return out
+
+
+def webp(src_png, name, crop=None, q=80, graded=False, feather=0):
     im = Image.open(src_png).convert('RGBA')
+    if graded:
+        im = grade(im)
+    if feather:
+        # tepi potongan memudar supaya menyatu dengan lapisan bulu di bawahnya
+        m = Image.new('L', im.size, 0)
+        m.paste(255, (feather, feather, im.size[0] - feather, im.size[1] - feather))
+        m = m.filter(ImageFilter.GaussianBlur(feather / 2))
+        im.putalpha(Image.fromarray(np.minimum(np.asarray(im.getchannel('A')), np.asarray(m)).astype('uint8')))
     if crop:
         im = im.crop(crop)
     tmp = os.path.join(SRC, f'_{name}.png')
@@ -36,11 +61,15 @@ ext = Image.new('RGBA', (W, HV))
 ext.paste(fur, (0, 0))
 ext.paste(fur.crop((0, H - EXT, W, H)).transpose(Image.FLIP_TOP_BOTTOM), (0, H))
 ext.save(os.path.join(SRC, 'fur-ext.png'))
-webp(os.path.join(SRC, 'fur-ext.png'), 'fur', q=82)
+webp(os.path.join(SRC, 'fur-ext.png'), 'fur', q=82, graded=True)
 webp(os.path.join(SRC, 'eyes.png'), 'eyes', q=88)
-webp(os.path.join(SRC, 'closed.png'), 'lid', crop=(x0, y0, x1, y1), q=82)
+webp(os.path.join(SRC, 'closed.png'), 'lid', crop=(x0, y0, x1, y1), q=82, graded=True)
+MJ = json.load(open(os.path.join(SRC, 'mouth.json')))
+NM = len(MJ['levels'])
+for i in range(1, NM):          # tingkat 0 (garis senyum) sudah ada di lapisan bulu
+    webp(os.path.join(SRC, f'mouth{i}.png'), f'mouth{i}', q=84, graded=True, feather=14)
 
-V = "20261210_3d3"
+V = "20261210_3d4"
 K = W / 400
 
 
@@ -70,8 +99,6 @@ def eye(i, e):
 
 
 nx, ny = c['nose']['x'], c['nose']['y']
-my = ny + 34 * K                    # pangkal mulut di bawah hidung
-mw = 36 * K
 svg = f'''<svg class="hero-face" viewBox="0 0 {W} {HV}" preserveAspectRatio="xMidYMin slice" data-nose="{nx} {ny}">
             <defs>
                 <radialGradient id="pupilG" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#3A3134"/><stop offset="1" stop-color="#070405"/></radialGradient>
@@ -81,10 +108,7 @@ svg = f'''<svg class="hero-face" viewBox="0 0 {W} {HV}" preserveAspectRatio="xMi
             {eye(1, E[0])}
             {eye(2, E[1])}
             <image href="/static/img/lili3d-fur.webp?v={V}" width="{W}" height="{HV}"/>
-            <g class="mouth" data-o="{nx} {my:.0f}"><path d="M{nx - mw} {my:.0f} Q{nx} {my - 8 * K:.0f} {nx + mw} {my:.0f} Q{nx + mw * 0.92:.0f} {my + 48 * K:.0f} {nx} {my + 52 * K:.0f} Q{nx - mw * 0.92:.0f} {my + 48 * K:.0f} {nx - mw} {my:.0f}Z" fill="#4A0F1C"/>
-                <ellipse cx="{nx}" cy="{my + 38 * K:.0f}" rx="{19 * K:.0f}" ry="{9 * K:.0f}" fill="#E86B78"/>
-                <path d="M{nx - 24 * K:.0f} {my:.0f} l{5 * K:.0f} {11 * K:.0f} l{5 * K:.0f} {-11 * K:.0f}z M{nx + 14 * K:.0f} {my:.0f} l{5 * K:.0f} {11 * K:.0f} l{5 * K:.0f} {-11 * K:.0f}z" fill="#fff"/></g>
-            <path class="smile" d="M{nx} {my - 6 * K:.0f} q{-6 * K:.0f} {9 * K:.0f} {-17 * K:.0f} {7 * K:.0f} M{nx} {my - 6 * K:.0f} q{6 * K:.0f} {9 * K:.0f} {17 * K:.0f} {7 * K:.0f}" stroke="#8E2236" stroke-width="{3 * K:.1f}" fill="none" stroke-linecap="round" opacity="0.8"/>
+            <g class="mouth3d">{''.join(f'<image data-i="{i}" href="/static/img/lili3d-mouth{i}.webp?v={V}" x="{MJ["x"]}" y="{MJ["y"]}" width="{MJ["w"]}" height="{MJ["h"]}" opacity="0"/>' for i in range(1, NM))}</g>
             </g>
         </svg>'''
 

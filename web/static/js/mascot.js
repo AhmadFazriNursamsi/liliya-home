@@ -35,7 +35,19 @@
         const mouth = svg.querySelector('.mouth');
         const smile = svg.querySelector('.smile');
 
-        gsap.set(mouth, { scaleY: 0, scaleX: 0.6, opacity: 0, svgOrigin: mouth.dataset.o || '202 288' });
+        // Mulut: versi 3D = tumpukan gambar per tingkat bukaan (.mouth3d image[data-i]); versi lama = bentuk SVG diskalakan
+        const mouth3d = svg.querySelector('.mouth3d');
+        const mLevels = mouth3d ? [...mouth3d.querySelectorAll('image')] : [];
+        const mState = { v: 0 };
+        let mShown = -1;
+        function showMouth() {
+            // tingkat 0 = garis senyum (sudah ada di lapisan bulu); gambar ke-j = tingkat j+1
+            const i = Math.round(gsap.utils.clamp(0, 1, mState.v) * mLevels.length);
+            if (i === mShown) return;
+            mLevels.forEach((im, j) => im.setAttribute('opacity', j === i - 1 ? '1' : '0'));
+            mShown = i;
+        }
+        if (mouth) gsap.set(mouth, { scaleY: 0, scaleX: 0.6, opacity: 0, svgOrigin: mouth.dataset.o || '202 288' });
         E.forEach(e => {
             gsap.set(e.el, { svgOrigin: `${e.cx} ${e.cy}` });
             gsap.set(e.pupil, { svgOrigin: `${e.cx} ${e.cy}` });
@@ -90,11 +102,14 @@
         }
 
         function mouthTo(open, wide, dur) {
+            if (mouth3d) {
+                return gsap.to(mState, { v: open, duration: dur ?? 0.18, ease: open > mState.v ? 'power2.out' : 'power2.in', overwrite: 'auto', onUpdate: showMouth });
+            }
             const closing = open <= 0.05;   // menutup tanpa pantulan (skala negatif = mulut terbalik)
             return gsap.to(mouth, { scaleY: Math.max(open, 0.001), scaleX: wide ?? (0.7 + open * 0.3), opacity: closing ? 0 : 1,
                 duration: dur ?? 0.18, ease: closing ? 'power2.in' : 'back.out(1.6)', overwrite: 'auto' });
         }
-        function smileVis(v) { gsap.to(smile, { opacity: v, duration: 0.15 }); }
+        function smileVis(v) { if (smile) gsap.to(smile, { opacity: v, duration: 0.15 }); }
 
         // Ekspresi siap pakai
         const ACT = {
@@ -135,7 +150,7 @@
                 for (let i = 0; i < 4; i++) {
                     tl.to(face, { scaleY: 0.96, scaleX: 1.03, y: u(4), duration: 0.11, ease: 'power1.in' })
                       .to(face, { scaleY: 1.02, scaleX: 0.99, y: u(-3), duration: 0.13, ease: 'power1.out' })
-                      .to(mouth, { scaleY: i % 2 ? 0.8 : 0.6, duration: 0.12 }, '<');
+                      .add(mouthTo(i % 2 ? 1 : 0.6, 1, 0.12), '<');
                 }
                 tl.to(face, { scaleY: 1, scaleX: 1, y: 0, duration: 0.5, ease: 'elastic.out(1, 0.5)' })
                   .add(mouthTo(0, 0.6, 0.25), '<')

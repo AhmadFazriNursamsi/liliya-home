@@ -103,6 +103,9 @@ def mat_hair():
 HEAD_R = 1.6
 EYES = [(-0.56, 0.32, 0.47), (0.58, 0.28, 0.45)]  # (x, z, radius)
 EYE_Y = -HEAD_R * 0.82
+MOUTH_Z = -0.66          # pangkal atas mulut (di bawah hidung)
+MOUTH_W = 0.34
+MOUTH_LEVELS = [0.0, 0.2, 0.4, 0.6, 0.8, 1.0]
 
 
 def fit_length(obj, idx, target):
@@ -125,7 +128,60 @@ def fit_length(obj, idx, target):
     print('PANJANG', obj.name, round(med, 3), '->', target, 'normal', round(st.normal_factor, 4), flush=True)
 
 
-def build(closed=False):
+def _blob(name, loc, size, mat, flat_top=0.0, smile=0.0):
+    """Elipsoid; flat_top meratakan bagian atas (bentuk D), smile melengkungkan ujung ke atas."""
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=40, radius=1, location=loc)
+    o = bpy.context.object
+    o.name = name
+    o.scale = size
+    bpy.ops.object.transform_apply(scale=True)
+    for v in o.data.vertices:
+        if flat_top and v.co.z > 0:
+            v.co.z *= flat_top
+        v.co.z += smile * v.co.x ** 2
+    bpy.ops.object.shade_smooth()
+    o.data.materials.append(mat)
+    return o
+
+
+def add_mouth(k):
+    """Mulut 3D bentuk D (atas datar, bawah bulat) dengan ujung melengkung senyum.
+    k 0 = tertutup (garis senyum), 1 = terbuka lebar: rongga gelap, lidah, dua taring."""
+    y = -HEAD_R * 1.0 - 0.03
+    h = 0.016 + 0.22 * k
+    w = MOUTH_W * (0.8 + 0.25 * k)
+    z = MOUTH_Z - h * 0.8
+    smile = 0.9 - 0.4 * k
+    _blob('Bibir', (0, y + 0.015, z), (w + 0.018, 0.09, h + 0.018),
+          mat_principled('Bibir', hex_rgb('#9E2440'), rough=0.55, sss=0.2), flat_top=0.25, smile=smile)
+    _blob('Mulut', (0, y, z), (w, 0.09, h),
+          mat_principled('Rongga', hex_rgb('#2E0610'), rough=0.35, coat=0.5), flat_top=0.25, smile=smile)
+    if k > 0.15:
+        _blob('Lidah', (0, y - 0.03, z - h * 0.42), (w * 0.62, 0.07, h * 0.5),
+              mat_principled('Lidah', hex_rgb('#F0607A'), rough=0.4, coat=0.2, sss=0.35), smile=smile * 0.5)
+        ts = 0.035 + 0.035 * min(1.0, k * 1.6)
+        for sx in (-1, 1):
+            tx = sx * w * 0.5
+            bpy.ops.mesh.primitive_cone_add(vertices=24, radius1=ts * 0.5, depth=ts * 1.4,
+                                            location=(tx, y - 0.075, z + h * 0.25 + smile * tx * tx - ts * 0.55))
+            tooth = bpy.context.object
+            tooth.name = 'Taring'
+            tooth.rotation_euler = (math.radians(180), 0, 0)
+            bpy.ops.object.shade_smooth()
+            tooth.data.materials.append(mat_principled('Gigi', hex_rgb('#FFF8F2'), rough=0.2, coat=0.6))
+
+
+def mouth_box(sc, cam):
+    """Kotak piksel yang memuat mulut terbuka penuh (+ tepi), untuk render terpotong."""
+    bpy.context.view_layer.update()   # matriks kamera baru terisi setelah update
+    y = -HEAD_R * 1.0 - 0.07
+    pts = [Vector((x, y, z)) for x in (-0.62, 0.62) for z in (MOUTH_Z + 0.16, MOUTH_Z - 0.56)]
+    vs = [world_to_camera_view(sc, cam, p) for p in pts]
+    return (max(0.0, min(v.x for v in vs)), min(1.0, max(v.x for v in vs)),
+            max(0.0, min(v.y for v in vs)), min(1.0, max(v.y for v in vs)))
+
+
+def build(closed=False, mouth=0.0):
     sc = reset()
     world = bpy.data.worlds.new('Dunia')
     sc.world = world
@@ -157,6 +213,10 @@ def build(closed=False):
         dn = math.hypot(p.x, p.z + 0.32) if p.y < 0 else 99
         if dn < 0.16:
             w = 0.0
+        # bulu di sekitar mulut pendek supaya mulut tidak tertutup
+        dm = ((p.x / 0.62) ** 2 + ((p.z - MOUTH_Z + 0.18) / 0.36) ** 2) if p.y < 0 else 99
+        if dm < 1.0:
+            ln = min(ln, 0.25 + 0.75 * dm)
         vg.add([v.index], w, 'REPLACE')
         vgl.add([v.index], ln, 'REPLACE')
 
@@ -240,6 +300,8 @@ def build(closed=False):
     bpy.ops.object.shade_smooth()
     nose.data.materials.append(mat_principled('Hidung', hex_rgb('#F79A90'), rough=0.25, coat=0.6, sss=0.2))
 
+    add_mouth(mouth)
+
     # Cahaya studio lembut
     def area(name, loc, energy, size, color):
         bpy.ops.object.light_add(type='AREA', location=loc)
@@ -290,6 +352,10 @@ def eye_coords(sc, cam, eyes):
 
 def main():
     tag = '-prev' if PREVIEW else ''
+    if MODE == 'fullmouth':      # cek tampilan mulut terbuka
+        sc, head, eyes, cam = build(mouth=0.8)
+        sc.render.film_transparent = False
+        render(f'{OUT}/fullmouth{tag}.png')
     if MODE in ('full',):
         sc, head, eyes, cam = build()
         sc.render.film_transparent = False
@@ -309,6 +375,20 @@ def main():
     if MODE in ('closed', 'all'):
         sc, head, eyes, cam = build(closed=True)
         render(f'{OUT}/closed{tag}.png')
+    if MODE in ('mouth', 'all'):
+        info = None
+        for i, k in enumerate(MOUTH_LEVELS):
+            sc, head, eyes, cam = build(mouth=k)
+            x0, x1, y0, y1 = mouth_box(sc, cam)
+            sc.render.use_border = True
+            sc.render.use_crop_to_border = True
+            sc.render.border_min_x, sc.render.border_max_x = x0, x1
+            sc.render.border_min_y, sc.render.border_max_y = y0, y1
+            render(f'{OUT}/mouth{i}{tag}.png')
+            info = {'x': round(x0 * W), 'y': round((1 - y1) * H), 'w': round((x1 - x0) * W), 'h': round((y1 - y0) * H),
+                    'levels': MOUTH_LEVELS}
+        with open(f'{OUT}/mouth{tag}.json', 'w') as f:
+            json.dump(info, f, indent=1)
 
 
 main()
