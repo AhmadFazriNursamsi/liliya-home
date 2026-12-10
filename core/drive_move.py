@@ -11,7 +11,7 @@ Config (config.yaml):
     enabled: true
     remote: "hpdrive:"        # remote rclone (akun Drive tujuan)
     root: "HP Liliya"         # folder induk di Drive; isi: <root>/<nama HP>/<Kamera|WhatsApp|...>/...
-    parallel: 2               # kiriman bersamaan dari semua HP
+    parallel: 4               # kiriman bersamaan dari semua HP (tiap perintah rclone ±1-4 dtk di STB)
 
 Rute (di belakang WebAuth; hanya dari jaringan rumah, bukan lewat Cloudflare yang membatasi 100 MB):
   GET  /api/drive/status                    -> {ok, remote, root, free}
@@ -51,7 +51,8 @@ class DriveMoveManager:
         self.remote = cfg.get("remote", "hpdrive:")
         self.root = _clean_rel(cfg.get("root", "HP Liliya"))
         self.rclone = shutil.which("rclone")
-        self.parallel = int(cfg.get("parallel", 2))
+        self.parallel = int(cfg.get("parallel", 4))
+        self._bg = set()    # tugas latar (atur tanggal file) agar tidak dibuang GC
         self._sem = None
         self._free_cache = (0.0, None)
 
@@ -158,8 +159,9 @@ class DriveMoveManager:
             self._sem = asyncio.Semaphore(max(1, self.parallel))
         async with self._sem:
             # Nama sudah dipakai file lain (isi berbeda): beri akhiran " (2)", " (3)", ...
+            # HP baru saja memanggil /check dan hasilnya "absent": tidak perlu cek lagi (hemat ±1,3 dtk/file)
             try:
-                st = await self._stat(rel)
+                st = None if request.headers.get("X-Checked") == "absent" else await self._stat(rel)
                 if st and st["md5"] == md5_phone and st["Size"] == size:
                     return web.json_response({"ok": True, "path": rel, "md5": md5_phone, "already": True})
                 n = 2
@@ -212,6 +214,10 @@ class DriveMoveManager:
             mtime = request.headers.get("X-Mtime", "")
             if mtime.isdigit():
                 ts = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(int(mtime) / 1000))
-                await self._run("touch", "--no-create", "--timestamp", ts, self._target(rel), timeout=60)
+                # Tanggal asli (±3 dtk) diatur di latar: jawaban ok tidak perlu menunggu
+                task = asyncio.ensure_future(
+                    self._run("touch", "--no-create", "--timestamp", ts, self._target(rel), timeout=120))
+                self._bg.add(task)
+                task.add_done_callback(self._bg.discard)
             print(f"[DriveMove] ☁️  {rel} ({size // 1024} KB) tersimpan & cocok")
             return web.json_response({"ok": True, "path": rel, "md5": got_md5})

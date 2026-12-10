@@ -46,7 +46,7 @@ public class DriveMoveService extends Service {
 
     private static final String CHANNEL = "drive_move";
     private static final int NOTIF_ID = 4711;
-    private static final int WORKERS = 2;
+    private static final int WORKERS = 4;   // sama dengan drive_move.parallel di STB
 
     /** Keadaan untuk layar DriveMoveActivity (dibaca berkala). */
     static final class State {
@@ -230,6 +230,7 @@ public class DriveMoveService extends Service {
             c.setRequestProperty("X-Path", URLEncoder.encode(rel, "UTF-8").replace("+", "%20"));
             c.setRequestProperty("X-Md5", md5);
             c.setRequestProperty("X-Mtime", String.valueOf(f.lastModified()));
+            if ("absent".equals(state)) c.setRequestProperty("X-Checked", "absent");
             try (InputStream in = new FileInputStream(f); OutputStream out = c.getOutputStream()) {
                 byte[] buf = new byte[256 * 1024];
                 int n;
