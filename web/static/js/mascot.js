@@ -91,13 +91,13 @@
             lookAround() {
                 const tl = gsap.timeline();
                 const n = gsap.utils.random(1, 3, 1);
-                for (let i = 0; i < n; i++) tl.add(look(rand(-22, 22), rand(-16, 14)), i ? `+=${rand(0.5, 1.4)}` : 0);
+                for (let i = 0; i < n; i++) tl.add(look(rand(-32, 32), rand(-24, 20)), i ? `+=${rand(0.35, 1.1)}` : 0);
                 return tl;
             },
             blink() { return blink(Math.random() < 0.3 ? 2 : 1); },
             suspicious() {
                 return gsap.timeline()
-                    .add(look(pick([-22, 22]), 6, { dur: 0.6, ease: 'power3.inOut' }))
+                    .add(look(pick([-32, 32]), 8, { dur: 0.6, ease: 'power3.inOut' }))
                     .add(lids(0.45, 0.25, 0.35), '<')
                     .to(face, { rotation: rand(-3, 3), duration: 0.8, ease: 'sine.inOut' }, '<')
                     .add(() => look(-gaze.x, 6, { dur: 0.9, ease: 'power2.inOut' }), '+=0.5')
@@ -108,7 +108,7 @@
                 return gsap.timeline()
                     .add(lids(0, 0, 0.1))
                     .to(eyes, { scale: 1.1, duration: 0.35, ease: 'back.out(3)' }, 0)
-                    .add(look(0, 0, { scale: 0.78, dur: 0.3 }), 0)
+                    .add(look(0, 0, { scale: 0.86, dur: 0.3 }), 0)
                     .add(mouthTo(0.35, 0.5, 0.2), 0)
                     .to(face, { y: -6, duration: 0.25, ease: 'power2.out' }, 0)
                     .to(eyes, { scale: 1, duration: 0.8, ease: 'elastic.out(1, 0.4)' }, '+=0.7')
@@ -182,7 +182,7 @@
                 play(ACT[act]());
                 if (act === 'lookAround' && Math.random() < 0.5) gsap.delayedCall(rand(0.4, 1), () => blink());
             }
-            setTimeout(director, rand(1400, 2800));
+            setTimeout(director, rand(700, 1500));
         }
 
         // ---- Bicara: mulut bergerak acak seperti suku kata
@@ -210,7 +210,7 @@
                 play(gsap.timeline().add(ACT.surprised()).add(look(0, 4, { scale: 1.12 }), 0.9));
             } else if (s === 'thinking') {
                 camTo(1.1, 200, 220, 1, 'power2.inOut');
-                play(gsap.timeline().add(look(-18, -18, { scale: 0.92, dur: 0.6, ease: 'power3.inOut' }))
+                play(gsap.timeline().add(look(-26, -24, { scale: 0.92, dur: 0.6, ease: 'power3.inOut' }))
                     .add(lids(0.38, 0.12, 0.4), '<'));
                 gsap.fromTo(face, { rotation: 2 }, { rotation: -3, duration: 0.9, ease: 'sine.inOut', yoyo: true, repeat: -1 });
             } else if (s === 'speaking') {
@@ -241,6 +241,16 @@
         gsap.delayedCall(0.8, () => play(gsap.timeline().add(look(-14, 4)).add(blink(), '+=0.5')));
         setTimeout(director, 3200);
         setTimeout(camLoop, 4500);
+
+        // Hidup terus: lirikan kecil (saccade) di sela ekspresi, wajah melayang & bergoyang pelan
+        (function saccade() {
+            if (onAssistant() && stateNow === 'idle' && (!current || !current.isActive()) && Math.random() < 0.7) {
+                look(gaze.x + rand(-9, 9), gaze.y + rand(-6, 6), { dur: 0.18, ease: 'power2.out' });
+            }
+            setTimeout(saccade, rand(350, 900));
+        })();
+        gsap.to(svg, { x: () => rand(-8, 8), y: () => rand(-6, 6), duration: () => rand(2.2, 3.4), ease: 'sine.inOut', repeat: -1, repeatRefresh: true });
+        gsap.to(svg, { rotation: () => rand(-1.8, 1.8), duration: () => rand(2.5, 4), ease: 'sine.inOut', repeat: -1, repeatRefresh: true });
 
         // Tombol bicara ditekan → maskot kaget sebentar
         document.getElementById('orb-wrapper')?.addEventListener('pointerdown', () => {

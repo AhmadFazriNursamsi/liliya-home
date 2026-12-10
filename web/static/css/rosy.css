@@ -107,7 +107,7 @@ body[data-tab="assistant"] .header-actions a.icon-btn { background: #F8E7B8; col
 #panel-assistant { justify-content: flex-start; gap: 14px; }
 
 .hero-title {
-    margin-top: calc(var(--hero-h) - 214px);
+    margin-top: calc(var(--hero-h) - 160px);
     font-size: clamp(2.3rem, 11vw, 3.4rem);
     font-weight: 800;
     line-height: 1.02;
