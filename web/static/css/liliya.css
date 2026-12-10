@@ -166,7 +166,8 @@ a { color: inherit; }
 .app-container[data-tab="router"] > #panel-router,
 .app-container[data-tab="docs"] > #panel-docs,
 .app-container[data-tab="unduh"] > #panel-unduh,
-.app-container[data-tab="radio"] > #panel-radio {
+.app-container[data-tab="radio"] > #panel-radio,
+.app-container[data-tab="hp"] > #panel-hp {
     display: flex;
     animation: fadeIn 0.2s ease;
 }
@@ -405,10 +406,14 @@ a { color: inherit; }
 }
 
 .tab-btn.active { color: var(--brown); }
+.tab-btn[hidden] { display: none; }
 
 /* Tujuh tab di HP sempit: perkecil ikon & label supaya tidak terpotong */
 @media (max-width: 420px) {
     .tab-btn { min-width: 0; font-size: 0.68rem; }
+    /* Delapan tab (APK: + tab HP) */
+    .bottom-nav.many { gap: 2px; padding-left: 6px; padding-right: 6px; }
+    .bottom-nav.many .tab-btn { font-size: 0.62rem; }
     .tab-btn i { width: min(46px, 100%); }
 }
 .tab-btn.active i { background: var(--peach-soft); color: var(--brown-mid); }

@@ -15,7 +15,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="/static/css/liliya.css?v=20261121_r1">
+    <link rel="stylesheet" href="/static/css/liliya.css?v=20261210_v1">
     <link rel="stylesheet" href="/static/css/home.css?v=20261204_v1">
 </head>
 <body class="state-idle">
@@ -77,33 +77,6 @@
                 <button class="pill-btn primary" id="btn-add-device"><i class="fa-solid fa-plus"></i> Tambah</button>
             </div>
             <div id="door-lock" class="door-card" hidden></div>
-            <!-- Cek saldo kartu e-money lewat NFC (APK Liliya, HP ber-NFC) -->
-            <div class="edit-card" id="saldo-card" hidden>
-                <div class="edit-ico"><i class="fa-solid fa-credit-card"></i></div>
-                <div class="edit-txt">
-                    <strong>Cek saldo kartu</strong>
-                    <span id="saldo-card-sub">e-money, Flazz, TapCash, Brizzi, kartu KRL. Tempel kartu ke HP.</span>
-                </div>
-                <button class="pill-btn primary" id="btn-saldo"><i class="fa-solid fa-wallet"></i> Cek</button>
-            </div>
-            <!-- Bersihkan memori HP (APK Liliya) -->
-            <div class="edit-card" id="storage-card" hidden>
-                <div class="edit-ico"><i class="fa-solid fa-broom"></i></div>
-                <div class="edit-txt">
-                    <strong>Bersihkan memori HP</strong>
-                    <span id="storage-card-sub">Hapus cache, cari file besar (video, WhatsApp, unduhan), lalu hapus.</span>
-                </div>
-                <button class="pill-btn primary" id="btn-storage"><i class="fa-solid fa-hard-drive"></i> Cek</button>
-            </div>
-            <!-- Pindah file HP ke Google Drive lewat STB (APK Liliya) -->
-            <div class="edit-card" id="drive-card" hidden>
-                <div class="edit-ico"><i class="fa-brands fa-google-drive"></i></div>
-                <div class="edit-txt">
-                    <strong>Pindah ke Google Drive</strong>
-                    <span id="drive-card-sub">Foto, video, WhatsApp & unduhan dipindah ke Drive, lalu dihapus dari HP.</span>
-                </div>
-                <button class="pill-btn primary" id="btn-drive"><i class="fa-solid fa-cloud-arrow-up"></i> Buka</button>
-            </div>
             <div class="pill-row">
                 <button class="pill-btn" id="btn-all-on"><i class="fa-solid fa-lightbulb"></i> Semua nyala</button>
                 <button class="pill-btn" id="btn-all-off"><i class="fa-regular fa-lightbulb"></i> Semua mati</button>
@@ -255,6 +228,43 @@
             <div class="rt-note"><i class="fa-solid fa-circle-info"></i> Urutan berdasarkan jumlah pendengar di direktori Radio Browser (radio-browser.info), bukan rating resmi.</div>
         </section>
 
+        <!-- HP: alat khusus aplikasi Liliya di HP (tab hanya tampil di APK) -->
+        <section class="tab-panel" id="panel-hp">
+            <div class="panel-head">
+                <div>
+                    <h2>HP</h2>
+                    <div class="sub">Alat untuk HP ini: pindah ke Google Drive, bersihkan memori, cek saldo kartu</div>
+                </div>
+            </div>
+            <!-- Pindah file HP ke Google Drive lewat STB (APK Liliya) -->
+            <div class="edit-card" id="drive-card" hidden>
+                <div class="edit-ico"><i class="fa-brands fa-google-drive"></i></div>
+                <div class="edit-txt">
+                    <strong>Pindah ke Google Drive</strong>
+                    <span id="drive-card-sub">Foto, video, WhatsApp & unduhan dipindah ke Drive, lalu dihapus dari HP.</span>
+                </div>
+                <button class="pill-btn primary" id="btn-drive"><i class="fa-solid fa-cloud-arrow-up"></i> Buka</button>
+            </div>
+            <!-- Bersihkan memori HP (APK Liliya) -->
+            <div class="edit-card" id="storage-card" hidden>
+                <div class="edit-ico"><i class="fa-solid fa-broom"></i></div>
+                <div class="edit-txt">
+                    <strong>Bersihkan memori HP</strong>
+                    <span id="storage-card-sub">Hapus cache, cari file besar (video, WhatsApp, unduhan), lalu hapus.</span>
+                </div>
+                <button class="pill-btn primary" id="btn-storage"><i class="fa-solid fa-hard-drive"></i> Cek</button>
+            </div>
+            <!-- Cek saldo kartu e-money lewat NFC (APK Liliya, HP ber-NFC) -->
+            <div class="edit-card" id="saldo-card" hidden>
+                <div class="edit-ico"><i class="fa-solid fa-credit-card"></i></div>
+                <div class="edit-txt">
+                    <strong>Cek saldo kartu</strong>
+                    <span id="saldo-card-sub">e-money, Flazz, TapCash, Brizzi, kartu KRL. Tempel kartu ke HP.</span>
+                </div>
+                <button class="pill-btn primary" id="btn-saldo"><i class="fa-solid fa-wallet"></i> Cek</button>
+            </div>
+        </section>
+
         <!-- Modal Tambah / Edit Perangkat -->
         <div class="modal" id="device-modal" role="dialog" aria-modal="true" hidden>
             <div class="modal-card"></div>
@@ -270,9 +280,10 @@
         <button class="tab-btn" data-tab="docs"><i class="fa-solid fa-file-lines"></i><span>Dokumen</span></button>
         <button class="tab-btn" data-tab="unduh"><i class="fa-solid fa-download"></i><span>Unduh</span></button>
         <button class="tab-btn" data-tab="radio"><i class="fa-solid fa-radio"></i><span>Radio</span></button>
+        <button class="tab-btn" data-tab="hp" id="tab-btn-hp" hidden><i class="fa-solid fa-mobile-screen"></i><span>HP</span></button>
     </nav>
 
-    <script src="/static/js/home.js?v=20261209_v2"></script>
+    <script src="/static/js/home.js?v=20261210_v1"></script>
     <script src="/static/js/tv-nav.js?v=20261030_v2"></script>
     <script>
 // =========================================================

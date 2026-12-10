@@ -35,7 +35,9 @@ const BudiHome = (() => {
 
     // ---------- Tabs ----------
     function setTab(tab) {
-        if (!['assistant', 'home', 'cctv', 'router', 'docs', 'unduh', 'radio'].includes(tab)) tab = 'assistant';
+        const tabs = ['assistant', 'home', 'cctv', 'router', 'docs', 'unduh', 'radio'];
+        if (window.BudiAndroid) tabs.push('hp');   // tab HP hanya di APK Liliya
+        if (!tabs.includes(tab)) tab = 'assistant';
         if (appContainer.dataset.tab !== tab) window.scrollTo(0, 0);
         appContainer.dataset.tab = tab;
         document.querySelectorAll('.tab-btn[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
@@ -48,6 +50,10 @@ const BudiHome = (() => {
         if (tab === 'radio') Radio.show();
     }
 
+    if (window.BudiAndroid) {
+        document.getElementById('tab-btn-hp').hidden = false;
+        document.querySelector('.bottom-nav')?.classList.add('many');
+    }
     document.querySelectorAll('.tab-btn[data-tab]').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
 
     // ---------- Smart home ----------
