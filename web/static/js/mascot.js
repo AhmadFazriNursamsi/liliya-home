@@ -20,6 +20,10 @@
     if (svg) {
         const face = svg.querySelector('.face');
         // Semua angka gerak ditulis dalam "satuan desain" lebar 400; K mengubahnya ke satuan viewBox gambar.
+        // Lanskap: wajah di tengah (bukan bagian atas) supaya mata tetap terlihat
+        const fitFace = () => svg.setAttribute('preserveAspectRatio', innerWidth > innerHeight * 1.1 ? 'xMidYMid slice' : 'xMidYMin slice');
+        fitFace();
+        addEventListener('resize', fitFace);
         const VB = svg.viewBox.baseVal;
         const K = VB.width / 400;
         const u = v => v * K;
@@ -116,13 +120,13 @@
             lookAround() {
                 const tl = gsap.timeline();
                 const n = gsap.utils.random(1, 3, 1);
-                for (let i = 0; i < n; i++) tl.add(look(rand(-32, 32), rand(-24, 20)), i ? `+=${rand(0.35, 1.1)}` : 0);
+                for (let i = 0; i < n; i++) tl.add(look(rand(-25, 25), rand(-20, 18)), i ? `+=${rand(0.35, 1.1)}` : 0);
                 return tl;
             },
             blink() { return blink(Math.random() < 0.3 ? 2 : 1); },
             suspicious() {
                 return gsap.timeline()
-                    .add(look(pick([-32, 32]), 8, { dur: 0.6, ease: 'power3.inOut' }))
+                    .add(look(pick([-25, 25]), 8, { dur: 0.6, ease: 'power3.inOut' }))
                     .add(lids(0.45, 0.25, 0.35), '<')
                     .to(face, { rotation: rand(-3, 3), duration: 0.8, ease: 'sine.inOut' }, '<')
                     .add(() => look(-gaze.x, 6, { dur: 0.9, ease: 'power2.inOut' }), '+=0.5')
