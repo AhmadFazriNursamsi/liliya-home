@@ -921,6 +921,22 @@ public class MainActivity extends Activity {
         }
 
         /** Buka layar Bersihkan Memori HP (cache, file besar, hapus). */
+        /** Warna bilah status mengikuti tab (tema pink). light = ikon gelap. */
+        @JavascriptInterface
+        public void setStatusBar(String hex, boolean light) {
+            runOnUiThread(() -> {
+                try {
+                    getWindow().setStatusBarColor(Color.parseColor(hex));
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        View d = getWindow().getDecorView();
+                        int f = d.getSystemUiVisibility();
+                        f = light ? (f | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR) : (f & ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+                        d.setSystemUiVisibility(f);
+                    }
+                } catch (IllegalArgumentException ignored) { }
+            });
+        }
+
         @JavascriptInterface
         public void openStorage() {
             runOnUiThread(() -> startActivity(new Intent(MainActivity.this, StorageActivity.class)));

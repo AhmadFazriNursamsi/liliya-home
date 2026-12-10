@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <meta name="theme-color" content="#FBF6EE">
+    <meta name="theme-color" content="#EC6E77">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -13,12 +13,14 @@
     <link rel="apple-touch-icon" href="/static/img/logo-192.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="/static/css/liliya.css?v=20261210_v1">
     <link rel="stylesheet" href="/static/css/home.css?v=20261204_v1">
+    <link rel="stylesheet" href="/static/css/rosy.css?v=20261210_r1">
 </head>
-<body class="state-idle">
+<body class="state-idle" data-tab="assistant">
+    <div class="hero" aria-hidden="true"></div>
     <div class="app-container" data-tab="assistant">
 
         <!-- Header -->
@@ -37,23 +39,31 @@
 
         <!-- Asisten -->
         <section class="tab-panel" id="panel-assistant">
-            <div class="assistant-stage">
-                <button class="mic-button" id="orb-wrapper" aria-label="Ketuk untuk bicara">
-                    <span class="mic-ring"></span>
-                    <i class="fa-solid fa-microphone" id="mic-icon"></i>
-                </button>
-                <p class="assistant-status" id="assistant-status-text">Ketuk untuk bicara</p>
-            </div>
+            <h1 class="hero-title" id="hero-title">Halo!</h1>
 
-            <div class="conversation" id="subtitle-card">
+            <div class="conversation card" id="subtitle-card">
+                <div class="card-head">
+                    <span class="tint-ico"><img src="/static/img/logo-192.png" alt="" width="22" height="22"></span>
+                    <strong>Liliya</strong>
+                    <small id="hero-date"></small>
+                </div>
                 <div class="bubble user" id="user-speech" hidden>
                     <p id="user-speech-text"></p>
                 </div>
                 <div class="bubble assistant" id="assistant-speech">
-                    <img src="/static/img/logo-192.png" alt="" class="bubble-avatar" width="28" height="28">
                     <p id="assistant-speech-text">Halo! Mau dibantu apa hari ini? Ketuk mikrofon atau ketik perintah di bawah.</p>
                 </div>
             </div>
+
+            <div class="section-row"><strong>Bicara dengan Liliya</strong><small>Lampu, CCTV, musik, cuaca</small></div>
+            <button class="mic-button" id="orb-wrapper" aria-label="Ketuk untuk bicara">
+                <span class="mic-left"><i class="fa-solid fa-wave-square"></i></span>
+                <span class="mic-text">
+                    <span class="assistant-status" id="assistant-status-text">Ketuk untuk bicara</span>
+                    <small>Atau ketik perintah di bawah</small>
+                </span>
+                <span class="mic-circle"><span class="mic-ring"></span><i class="fa-solid fa-microphone" id="mic-icon"></i></span>
+            </button>
 
             <div class="media-card" id="media-card" hidden>
                 <span class="media-icon"><i class="fa-solid fa-music"></i></span>
@@ -283,7 +293,7 @@
         <button class="tab-btn" data-tab="hp" id="tab-btn-hp" hidden><i class="fa-solid fa-mobile-screen"></i><span>HP</span></button>
     </nav>
 
-    <script src="/static/js/home.js?v=20261210_v1"></script>
+    <script src="/static/js/home.js?v=20261210_r1"></script>
     <script src="/static/js/tv-nav.js?v=20261030_v2"></script>
     <script>
 // =========================================================

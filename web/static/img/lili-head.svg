@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240">
+<defs>
+    <radialGradient id="furBase" cx="50%" cy="42%" r="70%">
+      <stop offset="0" stop-color="#F98A86"/>
+      <stop offset="0.55" stop-color="#EF6B72"/>
+      <stop offset="1" stop-color="#D9505F"/>
+    </radialGradient>
+    <filter id="fur" x="-10%" y="-10%" width="120%" height="120%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.9 0.05" numOctaves="3" seed="7" result="strand"/>
+      <feTurbulence type="fractalNoise" baseFrequency="0.012" numOctaves="2" seed="3" result="swirl"/>
+      <feDisplacementMap in="strand" in2="swirl" scale="38" xChannelSelector="R" yChannelSelector="G" result="hair"/>
+      <feColorMatrix in="hair" type="matrix" values="0 0 0 0 1  0 0 0 0 0.86  0 0 0 0 0.72  0 0 0 1.6 -0.85" result="tips0"/><feGaussianBlur in="tips0" stdDeviation="0.6" result="tips"/>
+      <feColorMatrix in="hair" type="matrix" values="0 0 0 0 0.55  0 0 0 0 0.12  0 0 0 0 0.2  0 0 0 -1.8 0.75" result="shade0"/><feGaussianBlur in="shade0" stdDeviation="0.8" result="shade"/>
+      <feComposite in="tips" in2="SourceGraphic" operator="atop" result="t1"/>
+      <feMerge result="m"><feMergeNode in="SourceGraphic"/><feMergeNode in="shade"/><feMergeNode in="tips"/></feMerge>
+      <feComposite in="m" in2="SourceGraphic" operator="in" result="clip"/>
+      <feTurbulence type="turbulence" baseFrequency="0.05" numOctaves="2" seed="11" result="edge"/>
+      <feDisplacementMap in="clip" in2="edge" scale="10" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <radialGradient id="eyeW" cx="40%" cy="35%" r="70%">
+      <stop offset="0" stop-color="#FFFFFF"/><stop offset="0.7" stop-color="#F6EFEE"/><stop offset="1" stop-color="#D9C6C6"/>
+    </radialGradient>
+    <radialGradient id="pupil" cx="40%" cy="35%" r="70%">
+      <stop offset="0" stop-color="#3A3436"/><stop offset="1" stop-color="#0B0809"/>
+    </radialGradient>
+    <radialGradient id="nose" cx="45%" cy="35%" r="70%">
+      <stop offset="0" stop-color="#FFB4A8"/><stop offset="1" stop-color="#E3685F"/>
+    </radialGradient>
+    <filter id="fuzz" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency="0.45" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="6" xChannelSelector="R" yChannelSelector="G"/></filter>
+    <linearGradient id="lid" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8C3A44" stop-opacity="0.3"/><stop offset="0.3" stop-color="#8C3A44" stop-opacity="0"/></linearGradient>
+    <filter id="soft"><feGaussianBlur stdDeviation="6"/></filter>
+  
+<filter id="furS" x="-10%" y="-10%" width="120%" height="120%">
+      <feTurbulence type="fractalNoise" baseFrequency="1.6 0.09" numOctaves="3" seed="7" result="strand"/>
+      <feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="3" result="swirl"/>
+      <feDisplacementMap in="strand" in2="swirl" scale="16" xChannelSelector="R" yChannelSelector="G" result="hair"/>
+      <feColorMatrix in="hair" type="matrix" values="0 0 0 0 1  0 0 0 0 0.86  0 0 0 0 0.72  0 0 0 1.6 -0.85" result="tips0"/><feGaussianBlur in="tips0" stdDeviation="0.6" result="tips"/>
+      <feColorMatrix in="hair" type="matrix" values="0 0 0 0 0.55  0 0 0 0 0.12  0 0 0 0 0.2  0 0 0 -1.8 0.75" result="shade0"/><feGaussianBlur in="shade0" stdDeviation="0.8" result="shade"/>
+      <feComposite in="tips" in2="SourceGraphic" operator="atop" result="t1"/>
+      <feMerge result="m"><feMergeNode in="SourceGraphic"/><feMergeNode in="shade"/><feMergeNode in="tips"/></feMerge>
+      <feComposite in="m" in2="SourceGraphic" operator="in" result="clip"/>
+      <feTurbulence type="turbulence" baseFrequency="0.05" numOctaves="2" seed="11" result="edge"/>
+      <feDisplacementMap in="clip" in2="edge" scale="5" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+<filter id="edge" x="-20%" y="-20%" width="140%" height="140%"><feTurbulence type="fractalNoise" baseFrequency="0.14" numOctaves="2" seed="9"/><feDisplacementMap in="SourceGraphic" scale="9" xChannelSelector="R" yChannelSelector="G"/></filter>
+<radialGradient id="shadeBall" cx="50%" cy="30%" r="75%"><stop offset="0.55" stop-color="#7A2533" stop-opacity="0"/><stop offset="1" stop-color="#7A2533" stop-opacity="0.45"/></radialGradient>
+</defs>
+<g filter="url(#edge)">
+ <g filter="url(#furS)">
+  <path d="M56 96 L66 42 L104 74 Z" fill="url(#furBase)"/>
+  <path d="M184 96 L174 42 L136 74 Z" fill="url(#furBase)"/>
+  <ellipse cx="120" cy="134" rx="84" ry="78" fill="url(#furBase)"/>
+ </g>
+ <ellipse cx="120" cy="134" rx="84" ry="78" fill="url(#shadeBall)"/>
+</g>
+<path d="M70 58 L90 74 L72 82Z" fill="#FBB0A2" opacity=".55"/><path d="M170 58 L150 74 L168 82Z" fill="#FBB0A2" opacity=".55"/>
+<g filter="url(#fuzz)"><ellipse cx="94" cy="124" rx="24" ry="25" fill="url(#eyeW)"/><ellipse cx="148" cy="122" rx="23" ry="24" fill="url(#eyeW)"/></g>
+<ellipse cx="101" cy="129" rx="12" ry="14" fill="url(#pupil)"/><circle cx="97" cy="123" r="4" fill="#fff"/>
+<ellipse cx="155" cy="127" rx="11.5" ry="13.5" fill="url(#pupil)"/><circle cx="151" cy="121" r="3.8" fill="#fff"/>
+<path d="M113 154 q7 -5 14 0 q-2 7 -7 8 q-5 -1 -7 -8z" fill="url(#nose)"/>
+</svg>

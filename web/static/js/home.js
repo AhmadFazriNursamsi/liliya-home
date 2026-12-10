@@ -40,6 +40,13 @@ const BudiHome = (() => {
         if (!tabs.includes(tab)) tab = 'assistant';
         if (appContainer.dataset.tab !== tab) window.scrollTo(0, 0);
         appContainer.dataset.tab = tab;
+        document.body.dataset.tab = tab;   // tema: hero maskot hanya di tab Asisten
+        try {   // APK >= v1.0.43: bilah status pink di hero, pink muda di tab lain
+            if (window.BudiAndroid && BudiAndroid.setStatusBar) {
+                if (tab === 'assistant') BudiAndroid.setStatusBar('#EC6E77', false);
+                else BudiAndroid.setStatusBar('#F7D4D6', true);
+            }
+        } catch (e) {}
         document.querySelectorAll('.tab-btn[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
         try { localStorage.setItem('budi_tab', tab); } catch (e) {}
         if (tab === 'home') { loadDevices(); DoorLock.load(); }
@@ -49,6 +56,16 @@ const BudiHome = (() => {
         if (tab === 'unduh') Unduh.show(); else Unduh.hide();
         if (tab === 'radio') Radio.show();
     }
+
+    // Sapaan besar di hero + tanggal
+    (function greet() {
+        const h = new Date().getHours();
+        const t = h < 11 ? 'Selamat pagi!' : h < 15 ? 'Selamat siang!' : h < 18 ? 'Selamat sore!' : 'Selamat malam!';
+        const el = document.getElementById('hero-title');
+        if (el) el.textContent = t;
+        const d = document.getElementById('hero-date');
+        if (d) d.textContent = new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'short' });
+    })();
 
     if (window.BudiAndroid) {
         document.getElementById('tab-btn-hp').hidden = false;
