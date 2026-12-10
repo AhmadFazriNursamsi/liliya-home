@@ -41,6 +41,8 @@ const BudiHome = (() => {
         if (appContainer.dataset.tab !== tab) window.scrollTo(0, 0);
         appContainer.dataset.tab = tab;
         document.body.dataset.tab = tab;   // tema: hero maskot hanya di tab Asisten
+        const panel = document.getElementById('panel-' + tab);   // daftar muncul bergantian hanya saat tab dibuka
+        if (panel) { panel.classList.add('enter'); clearTimeout(panel._enterT); panel._enterT = setTimeout(() => panel.classList.remove('enter'), 1500); }
         try {   // APK >= v1.0.43: bilah status pink di hero, pink muda di tab lain
             if (window.BudiAndroid && BudiAndroid.setStatusBar) {
                 if (tab === 'assistant') BudiAndroid.setStatusBar('#EC6E77', false);

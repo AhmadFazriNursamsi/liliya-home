@@ -17,10 +17,49 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="/static/css/liliya.css?v=20261210_v1">
     <link rel="stylesheet" href="/static/css/home.css?v=20261204_v1">
-    <link rel="stylesheet" href="/static/css/rosy.css?v=20261210_r1">
+    <link rel="stylesheet" href="/static/css/rosy.css?v=20261210_r2">
 </head>
 <body class="state-idle" data-tab="assistant">
-    <div class="hero" aria-hidden="true"></div>
+    <div class="hero" aria-hidden="true">
+        <svg class="hero-face" viewBox="0 0 400 420" preserveAspectRatio="xMidYMin slice">
+            <defs>
+                <linearGradient id="lidShade2" x1="0" y1="0" x2="0" y2="1"><stop offset="0.6" stop-color="#7A2533" stop-opacity="0"/><stop offset="1" stop-color="#7A2533" stop-opacity="0.14"/></linearGradient>
+                <radialGradient id="eyeW" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#fff"/><stop offset="0.7" stop-color="#F6EFEE"/><stop offset="1" stop-color="#D9C6C6"/></radialGradient>
+                <radialGradient id="pupilG" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#3A3436"/><stop offset="1" stop-color="#0B0809"/></radialGradient>
+                <radialGradient id="noseG" cx="45%" cy="35%" r="70%"><stop offset="0" stop-color="#FFB4A8"/><stop offset="1" stop-color="#E3685F"/></radialGradient>
+                <linearGradient id="lidShade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8C3A44" stop-opacity="0.3"/><stop offset="0.3" stop-color="#8C3A44" stop-opacity="0"/></linearGradient>
+                <filter id="fuzz" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency="0.45" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="6" xChannelSelector="R" yChannelSelector="G"/></filter>
+            </defs>
+            <image href="/static/img/lili-fur.jpg" width="400" height="420"/>
+            <g class="eye" id="eye1">
+                <clipPath id="eyeClip1"><ellipse cx="128" cy="190" rx="70" ry="68"/></clipPath>
+                <ellipse cx="128" cy="190" rx="64" ry="62" fill="url(#eyeW)" filter="url(#fuzz)"/>
+                <g clip-path="url(#eyeClip1)">
+                    <g class="pupil" style="transform-origin:128px 190px">
+                        <ellipse cx="128" cy="190" rx="30" ry="34" fill="url(#pupilG)"/>
+                        <ellipse cx="119" cy="175" rx="9.0" ry="10.9" fill="#fff"/>
+                    </g>
+                    <ellipse cx="128" cy="190" rx="64" ry="62" fill="url(#lidShade)"/>
+                    <g class="lid"><clipPath id="lidClip1"><ellipse cx="128" cy="34" rx="86" ry="92"/></clipPath><image href="/static/img/lili-fur.jpg" x="0" y="-150" width="400" height="420" clip-path="url(#lidClip1)"/><ellipse cx="128" cy="34" rx="86" ry="92" fill="url(#lidShade2)" stroke="#9C3043" stroke-width="3.5"/></g>
+                </g>
+            </g>
+            <g class="eye" id="eye2">
+                <clipPath id="eyeClip2"><ellipse cx="276" cy="194" rx="66" ry="66"/></clipPath>
+                <ellipse cx="276" cy="194" rx="60" ry="60" fill="url(#eyeW)" filter="url(#fuzz)"/>
+                <g clip-path="url(#eyeClip2)">
+                    <g class="pupil" style="transform-origin:276px 194px">
+                        <ellipse cx="276" cy="194" rx="29" ry="33" fill="url(#pupilG)"/>
+                        <ellipse cx="267" cy="179" rx="8.7" ry="10.6" fill="#fff"/>
+                    </g>
+                    <ellipse cx="276" cy="194" rx="60" ry="60" fill="url(#lidShade)"/>
+                    <g class="lid"><clipPath id="lidClip2"><ellipse cx="276" cy="42" rx="82" ry="90"/></clipPath><image href="/static/img/lili-fur.jpg" x="0" y="-150" width="400" height="420" clip-path="url(#lidClip2)"/><ellipse cx="276" cy="42" rx="82" ry="90" fill="url(#lidShade2)" stroke="#9C3043" stroke-width="3.5"/></g>
+                </g>
+            </g>
+            <g class="mouth" style="transform-origin:202px 284px"><ellipse cx="202" cy="290" rx="20" ry="14" fill="#5A1422"/><ellipse cx="202" cy="298" rx="11" ry="6" fill="#E86B78"/></g>
+            <path class="smile" d="M202 278 q-6 10 -18 8 M202 278 q6 10 18 8" stroke="#B9424F" stroke-width="3" fill="none" stroke-linecap="round"/>
+            <path d="M188 262 q14 -10 28 0 q-4 14 -14 16 q-10 -2 -14 -16z" fill="url(#noseG)"/>
+        </svg>
+    </div>
     <div class="app-container" data-tab="assistant">
 
         <!-- Header -->
@@ -293,7 +332,8 @@
         <button class="tab-btn" data-tab="hp" id="tab-btn-hp" hidden><i class="fa-solid fa-mobile-screen"></i><span>HP</span></button>
     </nav>
 
-    <script src="/static/js/home.js?v=20261210_r1"></script>
+    <script src="/static/js/home.js?v=20261210_r2"></script>
+    <script src="/static/js/mascot.js?v=20261210_r2"></script>
     <script src="/static/js/tv-nav.js?v=20261030_v2"></script>
     <script>
 // =========================================================
