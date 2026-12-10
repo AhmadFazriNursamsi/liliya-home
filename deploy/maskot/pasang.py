@@ -40,7 +40,7 @@ webp(os.path.join(SRC, 'fur-ext.png'), 'fur', q=82)
 webp(os.path.join(SRC, 'eyes.png'), 'eyes', q=88)
 webp(os.path.join(SRC, 'closed.png'), 'lid', crop=(x0, y0, x1, y1), q=82)
 
-V = '20261210_3d2'
+V = "20261210_3d3"
 K = W / 400
 
 
@@ -60,7 +60,7 @@ def eye(i, e):
 <g class="pupil"><ellipse cx="{cx}" cy="{cy}" rx="{pr:.1f}" ry="{pr * 1.12:.1f}" fill="url(#pupilG)"/>
 <ellipse cx="{cx - pr * 0.3:.1f}" cy="{cy - pr * 0.45:.1f}" rx="{pr * 0.3:.1f}" ry="{pr * 0.36:.1f}" fill="#fff"/>
 <circle cx="{cx + pr * 0.35:.1f}" cy="{cy + pr * 0.4:.1f}" r="{pr * 0.1:.1f}" fill="#fff" opacity="0.75"/></g>
-<image href="/static/img/lili3d-eyes.webp?v={V}" width="{W}" height="{H}" opacity="0.45" style="mix-blend-mode:screen"/>
+<image href="/static/img/lili3d-eyes.webp?v={V}" width="{W}" height="{H}" opacity="0.16" style="mix-blend-mode:screen"/>
 <ellipse cx="{cx}" cy="{cy}" rx="{rx}" ry="{ry}" fill="url(#socket)"/>
 <image href="/static/img/lili3d-lid.webp?v={V}" x="{x0}" y="{y0}" width="{x1 - x0}" height="{y1 - y0}" clip-path="url(#upClip{i})"/>
 <image href="/static/img/lili3d-lid.webp?v={V}" x="{x0}" y="{y0}" width="{x1 - x0}" height="{y1 - y0}" clip-path="url(#loClip{i})"/>
