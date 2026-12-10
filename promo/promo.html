@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>Liliya — video promosi</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: 540px; height: 960px; overflow: hidden; background: #F7F4F4; font-family: 'Plus Jakarta Sans', sans-serif; color: #151113; }
+#bg { position: absolute; inset: 0; background: linear-gradient(180deg, #F9D2D4 0%, #FCE9EA 45%, #F7F4F4 100%); overflow: hidden; }
+.blob { position: absolute; border-radius: 50%; filter: blur(40px); opacity: .55; }
+.sc { position: absolute; inset: 0; visibility: hidden; }
+.chip { position: absolute; top: 46px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px;
+        padding: 9px 18px 9px 9px; border-radius: 999px; background: #fff; box-shadow: 0 10px 28px rgba(200,80,100,.16);
+        font-weight: 800; font-size: 19px; white-space: nowrap; }
+.chip .ic { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-size: 20px;
+            background: linear-gradient(135deg, #F49097, #E5546A); color: #fff; }
+.big { font-weight: 800; letter-spacing: -0.04em; line-height: 1; }
+.card { position: absolute; background: #fff; border-radius: 26px; box-shadow: 0 14px 34px rgba(200,80,100,.14); }
+.phone { position: absolute; width: 262px; height: 548px; border-radius: 40px; background: #1B1416; padding: 9px;
+         box-shadow: 0 30px 60px rgba(120,30,50,.28); }
+.phone .scr { width: 100%; height: 100%; border-radius: 32px; overflow: hidden; background: #F7F4F4; position: relative; }
+.phone video { width: 100%; display: block; }
+.phone .notch { position: absolute; top: 14px; left: 50%; width: 70px; height: 20px; margin-left: -35px; border-radius: 12px; background: #1B1416; z-index: 3; }
+.float { position: absolute; display: grid; place-items: center; border-radius: 50%; background: #fff; box-shadow: 0 12px 28px rgba(200,80,100,.2); }
+.pill { position: absolute; padding: 10px 16px; border-radius: 999px; background: #fff; font-weight: 700; font-size: 16px;
+        box-shadow: 0 12px 28px rgba(200,80,100,.18); white-space: nowrap; display: flex; align-items: center; gap: 8px; }
+.pill.ok { background: #1F9D5B; color: #fff; }
+.pill.coral { background: linear-gradient(100deg, #F49097, #E5546A); color: #fff; }
+#cap { position: absolute; left: 24px; right: 24px; bottom: 34px; min-height: 96px; display: flex; flex-wrap: wrap; justify-content: center;
+       align-content: center; gap: 4px 7px; font-weight: 800; font-size: 27px; line-height: 1.25; text-align: center; z-index: 50; }
+#cap span { padding: 1px 6px; border-radius: 10px; color: #151113; }
+#cap span.on { background: linear-gradient(100deg, #F49097, #E5546A); color: #fff; }
+#cap span.sudah { color: #151113; }
+#cap span.nanti { color: rgba(21,17,19,.35); }
+.bubble { position: absolute; max-width: 190px; padding: 9px 12px; border-radius: 16px; font-size: 13px; font-weight: 600; line-height: 1.35; }
+.bubble.u { right: 12px; background: #FDE7E8; border-bottom-right-radius: 5px; }
+.bubble.a { left: 12px; background: #fff; border-bottom-left-radius: 5px; box-shadow: 0 4px 14px rgba(200,80,100,.12); }
+.dev { position: absolute; width: 214px; height: 150px; padding: 18px; }
+.dev .ico { width: 54px; height: 54px; border-radius: 50%; display: grid; place-items: center; font-size: 26px; background: #FDE7E8; }
+.dev .nm { margin-top: 14px; font-weight: 800; font-size: 19px; }
+.dev .st { font-size: 14px; color: #857A7D; font-weight: 600; margin-top: 2px; }
+.dev .sw { position: absolute; right: 18px; top: 22px; width: 52px; height: 30px; border-radius: 99px; background: #E9DEDF; }
+.dev .sw i { position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+</style>
+</head>
+<body>
+<div id="bg">
+  <div class="blob" id="b1" style="width:320px;height:320px;left:-80px;top:120px;background:#F49097"></div>
+  <div class="blob" id="b2" style="width:280px;height:280px;right:-90px;top:420px;background:#FFC3A8"></div>
+  <div class="blob" id="b3" style="width:260px;height:260px;left:120px;top:700px;background:#F7B2C0"></div>
+</div>
+
+<!-- S0: pembuka -->
+<div class="sc" id="s0">
+  <div id="s0hero" style="position:absolute;left:0;top:0;width:540px;height:440px;overflow:hidden;
+       -webkit-mask-image:linear-gradient(#000 62%,transparent 92%);mask-image:linear-gradient(#000 62%,transparent 92%)">
+    <video id="v0" src="klip/asisten.webm" muted preload="auto" style="position:absolute;left:-70px;top:-125px;width:680px"></video>
+  </div>
+  <div id="s0t1" class="big" style="position:absolute;left:36px;top:440px;font-size:36px;color:#151113">Kenalin,</div>
+  <div id="s0t2" class="big" style="position:absolute;left:30px;top:478px;font-size:104px;color:#E5546A">Liliya</div>
+  <div id="s0t3" class="pill coral" style="left:34px;top:606px;font-size:18px">🏠 Asisten rumah pintar keluarga</div>
+  <div id="s0stb" class="card" style="left:300px;top:690px;width:200px;height:90px;display:flex;align-items:center;gap:12px;padding:0 16px">
+    <div style="position:relative;width:70px;height:36px;border-radius:9px;background:linear-gradient(#3A3234,#1B1416)">
+      <div id="s0led" style="position:absolute;right:9px;top:14px;width:8px;height:8px;border-radius:50%;background:#3DDC84;box-shadow:0 0 10px #3DDC84"></div>
+    </div>
+    <div style="font-weight:800;font-size:15px;line-height:1.2">STB kecil<br><span style="color:#E9586B">di rumah</span></div>
+  </div>
+</div>
+
+<!-- S1: asisten suara -->
+<div class="sc" id="s1">
+  <div class="chip" id="s1chip"><span class="ic">🎙</span>Asisten suara</div>
+  <div class="phone" id="s1ph" style="left:139px;top:120px">
+    <div class="notch"></div>
+    <div class="scr">
+      <div style="height:76px;background:linear-gradient(135deg,#F49097,#E5546A);display:flex;align-items:flex-end;padding:0 14px 10px;gap:8px;color:#fff;font-weight:800">
+        <img src="../web/static/img/lili-head.svg" style="width:36px;height:36px">Liliya</div>
+      <div class="bubble u" id="s1u1" style="top:94px">Nyalakan lampu teras</div>
+      <div class="bubble a" id="s1a1" style="top:140px">Siap! Lampu teras sudah menyala 💡</div>
+      <div class="bubble u" id="s1u2" style="top:200px">Putar musik santai</div>
+      <div class="bubble a" id="s1a2" style="top:246px">Memutar musik santai di speaker 🎵</div>
+      <div class="bubble u" id="s1u3" style="top:306px">Cuaca hari ini?</div>
+      <div class="bubble a" id="s1a3" style="top:352px">Cerah berawan, 31°C. Sore ada peluang hujan ☔</div>
+      <div id="s1mic" style="position:absolute;left:50%;bottom:22px;width:62px;height:62px;margin-left:-31px;border-radius:50%;
+           background:linear-gradient(135deg,#F49097,#E5546A);display:grid;place-items:center;font-size:26px;box-shadow:0 10px 24px rgba(229,84,106,.4)">🎙</div>
+      <div id="s1ring" style="position:absolute;left:50%;bottom:22px;width:62px;height:62px;margin-left:-31px;border-radius:50%;border:3px solid #E9586B"></div>
+    </div>
+  </div>
+  <div class="float" id="s1f1" style="left:40px;top:200px;width:78px;height:78px;font-size:38px">💡</div>
+  <div class="float" id="s1f2" style="left:420px;top:330px;width:78px;height:78px;font-size:38px">🎵</div>
+  <div class="float" id="s1f3" style="left:46px;top:470px;width:78px;height:78px;font-size:38px">⛅</div>
+</div>
+
+<!-- S2: lampu & pintu -->
+<div class="sc" id="s2">
+  <div class="chip" id="s2chip"><span class="ic">🏠</span>Lampu &amp; kunci pintu</div>
+  <div class="card dev" id="d1" style="left:42px;top:140px"><div class="ico">💡</div><div class="nm">Ruang tamu</div><div class="st">Mati</div><div class="sw"><i></i></div></div>
+  <div class="card dev" id="d2" style="left:284px;top:140px"><div class="ico">💡</div><div class="nm">Kamar</div><div class="st">Mati</div><div class="sw"><i></i></div></div>
+  <div class="card dev" id="d3" style="left:42px;top:312px"><div class="ico">🔓</div><div class="nm">Pintu depan</div><div class="st">Terbuka</div></div>
+  <div class="card dev" id="d4" style="left:284px;top:312px"><div class="ico">💡</div><div class="nm">Lampu teras</div><div class="st">Mati</div><div class="sw"><i></i></div></div>
+  <div class="card" id="s2sky" style="left:42px;top:500px;width:456px;height:170px;overflow:hidden;border-radius:26px">
+    <div id="s2skybg" style="position:absolute;inset:0;background:linear-gradient(#8EC5F0,#CDE8F7)"></div>
+    <div id="s2sun" style="position:absolute;left:330px;top:40px;width:64px;height:64px;border-radius:50%;background:#FFD45A;box-shadow:0 0 40px #FFD45A"></div>
+    <div style="position:absolute;left:0;right:0;bottom:0;height:56px;background:#5B3B44"></div>
+    <div style="position:absolute;left:60px;bottom:56px;width:150px;height:84px;background:#F3E2D7;border-radius:6px 6px 0 0"></div>
+    <div style="position:absolute;left:48px;bottom:136px;width:0;height:0;border-left:87px solid transparent;border-right:87px solid transparent;border-bottom:46px solid #C9475B"></div>
+    <div id="s2lamp" style="position:absolute;left:170px;bottom:104px;width:16px;height:16px;border-radius:50%;background:#7A6A6E"></div>
+    <div id="s2clock" class="pill" style="right:20px;bottom:70px;font-size:22px;font-weight:800">🕔 17:40</div>
+  </div>
+</div>
+
+<!-- S3: CCTV -->
+<div class="sc" id="s3">
+  <div class="chip" id="s3chip"><span class="ic">📹</span>CCTV &amp; deteksi orang</div>
+  <div class="card" id="s3cam" style="left:30px;top:150px;width:480px;height:330px;overflow:hidden;background:#2B2E3A">
+    <div style="position:absolute;inset:0;background:linear-gradient(#3B4152,#2A2D38)"></div>
+    <div style="position:absolute;left:0;right:0;bottom:0;height:90px;background:#4A4A52"></div>
+    <div style="position:absolute;left:250px;top:70px;width:110px;height:170px;background:#6B4A3A;border-radius:6px"></div>
+    <div style="position:absolute;left:338px;top:150px;width:10px;height:10px;border-radius:50%;background:#D9B36A"></div>
+    <div style="position:absolute;left:60px;top:150px;width:60px;height:90px;background:#2F5A3F;border-radius:30px 30px 8px 8px"></div>
+    <div id="s3person" style="position:absolute;left:520px;top:92px;width:70px;height:170px">
+      <div style="position:absolute;left:19px;top:0;width:34px;height:34px;border-radius:50%;background:#E8C7B0"></div>
+      <div style="position:absolute;left:6px;top:36px;width:58px;height:84px;border-radius:24px 24px 10px 10px;background:#3F6FB5"></div>
+      <div style="position:absolute;left:12px;top:118px;width:18px;height:52px;border-radius:8px;background:#2D3142"></div>
+      <div style="position:absolute;left:40px;top:118px;width:18px;height:52px;border-radius:8px;background:#2D3142"></div>
+    </div>
+    <div id="s3box" style="position:absolute;left:150px;top:82px;width:96px;height:190px;border:3px solid #FF5C70;border-radius:10px">
+      <div style="position:absolute;left:-3px;top:-28px;padding:3px 8px;border-radius:8px 8px 8px 0;background:#FF5C70;color:#fff;font-size:13px;font-weight:800">Orang 94%</div>
+    </div>
+    <div style="position:absolute;left:14px;top:14px;display:flex;align-items:center;gap:6px;padding:5px 10px;border-radius:99px;background:rgba(0,0,0,.45);color:#fff;font-weight:800;font-size:13px">
+      <span id="s3dot" style="width:9px;height:9px;border-radius:50%;background:#FF4B5C"></span>LIVE</div>
+  </div>
+  <div class="card" id="s3notif" style="left:40px;top:500px;width:460px;height:84px;display:flex;align-items:center;gap:14px;padding:0 18px">
+    <div style="width:52px;height:52px;border-radius:14px;background:linear-gradient(135deg,#F49097,#E5546A);display:grid;place-items:center;font-size:26px">🚶</div>
+    <div><div style="font-weight:800;font-size:18px">Orang terdeteksi</div><div style="color:#857A7D;font-weight:600;font-size:14px">Kamera depan · baru saja</div></div>
+  </div>
+  <div id="s3talk" style="position:absolute;left:220px;top:620px;width:100px;height:100px;border-radius:50%;background:linear-gradient(135deg,#F49097,#E5546A);
+       display:grid;place-items:center;font-size:42px;box-shadow:0 14px 30px rgba(229,84,106,.4)">🎙</div>
+  <div id="s3r1" style="position:absolute;left:220px;top:620px;width:100px;height:100px;border-radius:50%;border:3px solid #E9586B"></div>
+  <div id="s3r2" style="position:absolute;left:220px;top:620px;width:100px;height:100px;border-radius:50%;border:3px solid #E9586B"></div>
+  <div id="s3say" class="pill" style="left:330px;top:640px">"Paketnya taruh di depan ya!"</div>
+</div>
+
+<!-- S4: dokumen -->
+<div class="sc" id="s4">
+  <div class="chip" id="s4chip"><span class="ic">📄</span>Buka dokumen apa saja</div>
+  <div class="card" id="s4doc" style="left:120px;top:170px;width:300px;height:400px;padding:26px">
+    <div id="s4l1" style="height:22px;width:70%;border-radius:8px;background:#E9586B"></div>
+    <div id="s4img" style="margin-top:18px;height:120px;border-radius:14px;background:linear-gradient(135deg,#FCD6D9,#F7A9B1)"></div>
+    <div class="ln" style="margin-top:18px;height:10px;width:100%;border-radius:6px;background:#EFE5E6"></div>
+    <div class="ln" style="margin-top:10px;height:10px;width:92%;border-radius:6px;background:#EFE5E6"></div>
+    <div class="ln" style="margin-top:10px;height:10px;width:96%;border-radius:6px;background:#EFE5E6"></div>
+    <div class="ln" style="margin-top:10px;height:10px;width:70%;border-radius:6px;background:#EFE5E6"></div>
+    <div class="ln" style="margin-top:10px;height:10px;width:85%;border-radius:6px;background:#EFE5E6"></div>
+  </div>
+  <div class="float" id="s4w" style="left:40px;top:150px;width:86px;height:86px;border-radius:22px;background:#2B5797;color:#fff;font-weight:800;font-size:40px">W</div>
+  <div class="float" id="s4x" style="left:410px;top:260px;width:86px;height:86px;border-radius:22px;background:#1E7145;color:#fff;font-weight:800;font-size:40px">X</div>
+  <div class="float" id="s4p" style="left:46px;top:440px;width:86px;height:86px;border-radius:22px;background:#C4492C;color:#fff;font-weight:800;font-size:40px">P</div>
+  <div class="pill ok" id="s4ok" style="left:150px;top:600px;font-size:18px">✓ PowerPoint 24 MB terbuka</div>
+  <div class="pill" id="s4no" style="left:142px;top:660px;font-size:17px">Tanpa aplikasi Office</div>
+</div>
+
+<!-- S5: unduh TikTok + edit -->
+<div class="sc" id="s5">
+  <div class="chip" id="s5chip"><span class="ic">⬇</span>Unduh &amp; edit video</div>
+  <div class="phone" id="s5ph" style="left:139px;top:120px"><div class="notch"></div><div class="scr"><video id="v5" src="klip/unduh.webm" muted preload="auto"></video></div></div>
+  <div class="float" id="s5tt" style="left:34px;top:180px;width:84px;height:84px;background:#111;color:#fff;font-size:40px;font-weight:800">♪</div>
+  <div class="pill" id="s5link" style="left:60px;top:290px;font-size:15px">🔗 vt.tiktok.com/ZS…</div>
+  <div class="pill ok" id="s5ok" style="left:160px;top:600px;font-size:17px">✓ Tersimpan tanpa watermark</div>
+  <div class="card" id="s5edit" style="left:40px;top:660px;width:460px;height:100px;padding:14px 16px">
+    <div style="display:flex;align-items:center;gap:10px;font-weight:800;font-size:16px">✂️ Edit video <span style="color:#1F9D5B;font-size:14px">· tanpa internet</span></div>
+    <div style="position:relative;margin-top:12px;height:38px;border-radius:10px;overflow:hidden;display:flex;gap:3px">
+      <div style="flex:1;background:#F7A9B1"></div><div style="flex:1;background:#F49097"></div><div style="flex:1;background:#EE7F86"></div>
+      <div style="flex:1;background:#F49097"></div><div style="flex:1;background:#F7A9B1"></div><div style="flex:1;background:#EE7F86"></div>
+      <div id="s5head" style="position:absolute;top:-4px;bottom:-4px;left:10px;width:4px;background:#fff;border-radius:2px;box-shadow:0 0 6px rgba(0,0,0,.3)"></div>
+    </div>
+  </div>
+  <div class="float" id="s5cut" style="left:430px;top:420px;width:76px;height:76px;font-size:34px">✂️</div>
+</div>
+
+<!-- S6: radio -->
+<div class="sc" id="s6">
+  <div class="chip" id="s6chip"><span class="ic">📻</span>Radio Indonesia</div>
+  <div class="phone" id="s6ph" style="left:139px;top:120px"><div class="notch"></div><div class="scr"><video id="v6" src="klip/radio.webm" muted preload="auto"></video></div></div>
+  <div class="float" id="s6spk" style="left:410px;top:520px;width:96px;height:96px;font-size:46px">🔊</div>
+  <div class="float n" id="s6n1" style="left:60px;top:300px;width:60px;height:60px;font-size:28px">🎵</div>
+  <div class="float n" id="s6n2" style="left:430px;top:250px;width:56px;height:56px;font-size:26px">🎶</div>
+  <div class="float n" id="s6n3" style="left:70px;top:520px;width:56px;height:56px;font-size:26px">🎵</div>
+</div>
+
+<!-- S7: alat HP -->
+<div class="sc" id="s7">
+  <div class="chip" id="s7chip"><span class="ic">📱</span>Alat untuk HP</div>
+  <div class="phone" id="s7ph" style="left:139px;top:120px"><div class="notch"></div><div class="scr"><video id="v7" src="klip/hp.webm" muted preload="auto"></video></div></div>
+  <div id="s7drive" class="float" style="left:380px;top:170px;width:120px;height:120px;font-size:56px">☁️</div>
+  <div id="s7pics">
+    <div class="ph" style="position:absolute;left:40px;top:200px;width:70px;height:70px;border-radius:14px;background:linear-gradient(135deg,#8EC5F0,#F7B2C0);box-shadow:0 8px 18px rgba(0,0,0,.15)"></div>
+    <div class="ph" style="position:absolute;left:60px;top:300px;width:70px;height:70px;border-radius:14px;background:linear-gradient(135deg,#FFD45A,#F49097);box-shadow:0 8px 18px rgba(0,0,0,.15)"></div>
+    <div class="ph" style="position:absolute;left:30px;top:400px;width:70px;height:70px;border-radius:14px;background:linear-gradient(135deg,#9BE1B5,#8EC5F0);box-shadow:0 8px 18px rgba(0,0,0,.15)"></div>
+    <div class="ph" style="position:absolute;left:80px;top:480px;width:70px;height:70px;border-radius:14px;background:linear-gradient(135deg,#C9A6F2,#F49097);box-shadow:0 8px 18px rgba(0,0,0,.15)"></div>
+  </div>
+  <div class="card" id="s7mem" style="left:40px;top:600px;width:460px;height:86px;padding:16px 18px">
+    <div style="display:flex;justify-content:space-between;font-weight:800;font-size:16px"><span>Memori HP</span><span id="s7pct">92%</span></div>
+    <div style="margin-top:12px;height:14px;border-radius:99px;background:#EFE5E6;overflow:hidden"><div id="s7bar" style="height:100%;width:92%;border-radius:99px;background:#E5546A"></div></div>
+  </div>
+  <div id="s7card" style="position:absolute;left:300px;top:300px;width:210px;height:132px;border-radius:16px;background:linear-gradient(135deg,#2E5BBA,#1B3A7A);
+       color:#fff;padding:16px;font-weight:800;box-shadow:0 18px 36px rgba(0,0,0,.25)">
+    <div style="font-size:15px;opacity:.85">e-money</div>
+    <div style="position:absolute;left:16px;bottom:16px;width:40px;height:30px;border-radius:6px;background:#E8C770"></div>
+  </div>
+  <div class="pill ok" id="s7saldo" style="left:290px;top:450px;font-size:20px">Saldo Rp125.000</div>
+  <div id="s7nfc1" style="position:absolute;left:345px;top:300px;width:120px;height:120px;border-radius:50%;border:3px solid #2E5BBA"></div>
+</div>
+
+<!-- S8: penutup -->
+<div class="sc" id="s8">
+  <div style="position:absolute;left:0;top:0;width:540px;height:440px;overflow:hidden;
+       -webkit-mask-image:linear-gradient(#000 62%,transparent 92%);mask-image:linear-gradient(#000 62%,transparent 92%)">
+    <video id="v8" src="klip/asisten.webm" muted preload="auto" style="position:absolute;left:-70px;top:-125px;width:680px"></video>
+  </div>
+  <img id="s8logo" src="../web/static/img/logo-192.png" style="position:absolute;left:50%;top:420px;width:150px;height:150px;margin-left:-75px;border-radius:50%;
+       box-shadow:0 0 0 7px #fff,0 18px 40px rgba(200,80,100,.3)">
+  <div id="s8name" class="big" style="position:absolute;left:0;right:0;top:592px;text-align:center;font-size:72px;color:#E5546A">Liliya</div>
+  <div id="s8tag" style="position:absolute;left:0;right:0;top:674px;text-align:center;font-weight:700;font-size:20px;color:#857A7D">Rumah lebih pintar, keluarga lebih tenang</div>
+  <div id="s8row" style="position:absolute;left:0;right:0;top:724px;display:flex;justify-content:center;gap:12px">
+    <div class="float" style="position:relative;width:58px;height:58px;font-size:26px">🎙</div>
+    <div class="float" style="position:relative;width:58px;height:58px;font-size:26px">💡</div>
+    <div class="float" style="position:relative;width:58px;height:58px;font-size:26px">📹</div>
+    <div class="float" style="position:relative;width:58px;height:58px;font-size:26px">📄</div>
+    <div class="float" style="position:relative;width:58px;height:58px;font-size:26px">📻</div>
+    <div class="float" style="position:relative;width:58px;height:58px;font-size:26px">☁️</div>
+  </div>
+</div>
+
+<div id="cap"></div>
+
+<script src="../web/static/vendor/gsap/gsap.min.js"></script>
+<script>
+let TL, TIM, VIDS = [];
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const SFX = [];
+
+// waktu kata pertama yang diawali `awal` di baris i (untuk menyelaraskan animasi dengan narasi)
+function wt(i, awal, cadangan) {
+  const b = TIM.baris[i];
+  const k = b.kata.find(k => k[2].toLowerCase().replace(/[^a-z0-9]/g, '').startsWith(awal));
+  return k ? k[0] : (cadangan ?? b.t0);
+}
+function pop(tl, el, t, opts = {}) {
+  tl.fromTo(el, { scale: 0.4, autoAlpha: 0, y: opts.y ?? 20, rotation: opts.r ?? 0 },
+    { scale: 1, autoAlpha: 1, y: 0, rotation: 0, duration: 0.55, ease: 'back.out(2.2)' }, t);
+  if (!opts.diam) SFX.push([t, opts.sfx || 'pop', opts.v ?? 0.5]);
+}
+
+function scene(tl, i, id, build) {
+  const b = TIM.baris[i];
+  const t0 = i === 0 ? 0 : b.t0 - 0.25;
+  const t1 = i + 1 < TIM.baris.length ? TIM.baris[i + 1].t0 - 0.25 : TIM.durasi;
+  tl.set('#' + id, { visibility: 'visible' }, t0);
+  tl.fromTo('#' + id, { autoAlpha: 0, scale: 1.04 }, { autoAlpha: 1, scale: 1, duration: 0.4, ease: 'power2.out' }, t0);
+  if (i + 1 < TIM.baris.length) tl.to('#' + id, { autoAlpha: 0, scale: 0.97, duration: 0.3, ease: 'power2.in' }, t1 - 0.3);
+  const chip = document.querySelector('#' + id + ' .chip');
+  if (chip) tl.fromTo(chip, { y: -60, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.6, ease: 'back.out(1.8)' }, t0 + 0.1);
+  if (i > 0) SFX.push([t0, 'whoosh', 0.35]);
+  build(t0, t1, b);
+}
+
+function phoneIn(tl, ph, t, from = 'y') {
+  tl.fromTo(ph, { y: 380, rotation: 8, autoAlpha: 0 }, { y: 0, rotation: 0, autoAlpha: 1, duration: 0.9, ease: 'back.out(1.3)' }, t);
+}
+
+function init(tim) {
+  TIM = tim;
+  const tl = gsap.timeline({ paused: true });
+  TL = tl;
+  // latar: gumpalan warna bergerak pelan
+  tl.to('#b1', { x: 120, y: 80, duration: TIM.durasi, ease: 'sine.inOut' }, 0);
+  tl.to('#b2', { x: -140, y: -60, duration: TIM.durasi, ease: 'sine.inOut' }, 0);
+  tl.to('#b3', { x: 60, y: -120, duration: TIM.durasi, ease: 'sine.inOut' }, 0);
+
+  scene(tl, 0, 's0', (t0, t1, b) => {
+    VIDS.push(['#v0', t0, 0.3]);
+    tl.fromTo('#s0hero', { scale: 1.15 }, { scale: 1, duration: 3, ease: 'power2.out', transformOrigin: '50% 40%' }, t0);
+    pop(tl, '#s0t1', wt(0, 'kenalin') - 0.1, { y: 30 });
+    tl.fromTo('#s0t2', { y: 60, scale: 0.7, autoAlpha: 0, transformOrigin: '0% 100%' }, { y: 0, scale: 1, autoAlpha: 1, duration: 0.9, ease: 'elastic.out(1,0.55)' }, wt(0, 'liliya') - 0.15);
+    SFX.push([wt(0, 'liliya') - 0.1, 'boing', 0.45]);
+    pop(tl, '#s0t3', wt(0, 'asisten'), { y: 30 });
+    pop(tl, '#s0stb', wt(0, 'stb') - 0.2, { y: 40, r: -6 });
+    tl.to('#s0led', { opacity: 0.25, duration: 0.25, repeat: 9, yoyo: true }, wt(0, 'stb'));
+  });
+
+  scene(tl, 1, 's1', (t0, t1, b) => {
+    phoneIn(tl, '#s1ph', t0 + 0.1);
+    $$('#s1 .bubble').forEach(el => tl.set(el, { autoAlpha: 0 }, 0));
+    const tl1 = wt(1, 'nyalakan'), tm = wt(1, 'putar'), tc = wt(1, 'tanya');
+    [[ '#s1u1', tl1 ], [ '#s1a1', tl1 + 0.9 ], [ '#s1u2', tm ], [ '#s1a2', tm + 0.8 ], [ '#s1u3', tc ], [ '#s1a3', tc + 0.9 ]]
+      .forEach(([el, t], j) => { tl.fromTo(el, { autoAlpha: 0, y: 14, scale: 0.9 }, { autoAlpha: 1, y: 0, scale: 1, duration: 0.4, ease: 'back.out(2)' }, t); SFX.push([t, j % 2 ? 'ding' : 'tick', j % 2 ? 0.2 : 0.5]); });
+    pop(tl, '#s1f1', wt(1, 'lampu'), { r: -20 });
+    pop(tl, '#s1f2', wt(1, 'musik'), { r: 20 });
+    pop(tl, '#s1f3', wt(1, 'cuaca'), { r: -20 });
+    tl.fromTo('#s1ring', { scale: 1, opacity: 0.9 }, { scale: 2, opacity: 0, duration: 1.1, repeat: 7, ease: 'power1.out' }, t0 + 0.8);
+    tl.to('#s1mic', { scale: 1.1, duration: 0.3, yoyo: true, repeat: 15, ease: 'sine.inOut' }, t0 + 0.8);
+  });
+
+  scene(tl, 2, 's2', (t0, t1, b) => {
+    ['#d1', '#d2', '#d3', '#d4'].forEach((d, j) => pop(tl, d, t0 + 0.2 + j * 0.12, { y: 40, diam: j > 0 }));
+    pop(tl, '#s2sky', t0 + 0.7, { y: 40, diam: true });
+    const on = (d, t) => {
+      tl.to(d + ' .sw', { background: '#E9586B', duration: 0.2 }, t)
+        .to(d + ' .sw i', { x: 22, duration: 0.25, ease: 'back.out(2)' }, t)
+        .to(d + ' .ico', { background: '#FFE28A', boxShadow: '0 0 26px #FFD45A', scale: 1.15, duration: 0.25 }, t)
+        .to(d + ' .ico', { scale: 1, duration: 0.5, ease: 'elastic.out(1,0.4)' }, t + 0.25)
+        .set(d + ' .st', { textContent: 'Menyala' }, t);
+      SFX.push([t, 'klak', 0.5]);
+    };
+    on('#d1', wt(2, 'lampu'));
+    on('#d2', wt(2, 'lampu') + 0.45);
+    const tk = wt(2, 'kunci');
+    tl.to('#d3 .ico', { rotation: 360, duration: 0.6, ease: 'back.out(1.5)' }, tk)
+      .set('#d3 .st', { textContent: 'Terkunci' }, tk + 0.3)
+      .set('#d3 .ico', { textContent: '🔒' }, tk + 0.3)
+      .to('#d3 .ico', { background: '#D4F1E0', duration: 0.3 }, tk + 0.3);
+    SFX.push([tk + 0.3, 'klak', 0.6]);
+    const ts = wt(2, 'sore');
+    tl.to('#s2skybg', { background: 'linear-gradient(#F0855E,#F7C58E)', duration: 1.2 }, ts - 0.8)
+      .to('#s2sun', { y: 90, background: '#FF8A4C', duration: 1.4, ease: 'power1.in' }, ts - 0.8)
+      .to('#s2lamp', { background: '#FFE28A', boxShadow: '0 0 30px 10px #FFD45A', duration: 0.3 }, ts + 0.4);
+    on('#d4', ts + 0.4);
+  });
+
+  scene(tl, 3, 's3', (t0, t1, b) => {
+    pop(tl, '#s3cam', t0 + 0.15, { y: 50 });
+    tl.to('#s3dot', { opacity: 0.2, duration: 0.4, repeat: 24, yoyo: true }, t0);
+    const tp = wt(3, 'orang');
+    tl.to('#s3person', { x: -370, duration: 2.4, ease: 'power1.out' }, t0 + 0.6);
+    tl.to('#s3person', { y: -4, duration: 0.2, repeat: 11, yoyo: true }, t0 + 0.6);
+    tl.fromTo('#s3box', { autoAlpha: 0, scale: 1.3 }, { autoAlpha: 1, scale: 1, duration: 0.35, ease: 'back.out(2)' }, tp);
+    tl.fromTo('#s3notif', { y: 120, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.6, ease: 'back.out(1.6)' }, wt(3, 'notifikasi'));
+    SFX.push([tp, 'tick', 0.6], [wt(3, 'notifikasi'), 'ringhp', 0.3]);
+    const tb = wt(3, 'bicara');
+    pop(tl, '#s3talk', tb - 0.3);
+    tl.set(['#s3r1', '#s3r2'], { opacity: 0 }, 0);
+    tl.fromTo(['#s3r1', '#s3r2'], { scale: 1, opacity: 0.9, immediateRender: false }, { scale: 2.2, opacity: 0, duration: 1.2, stagger: 0.6, repeat: 2, ease: 'power1.out' }, tb);
+    pop(tl, '#s3say', tb + 0.6, { diam: true });
+  });
+
+  scene(tl, 4, 's4', (t0, t1, b) => {
+    pop(tl, '#s4doc', t0 + 0.2, { y: 40, diam: true });
+    tl.from('#s4 .ln, #s4l1, #s4img', { scaleX: 0, transformOrigin: '0 50%', duration: 0.5, stagger: 0.12, ease: 'power2.out' }, t0 + 0.6);
+    pop(tl, '#s4w', wt(4, 'word'), { r: -25 });
+    pop(tl, '#s4x', wt(4, 'excel'), { r: 25 });
+    pop(tl, '#s4p', wt(4, 'powerpoint'), { r: -25 });
+    tl.to(['#s4w', '#s4x', '#s4p'], { y: '+=8', duration: 0.6, yoyo: true, repeat: 7, ease: 'sine.inOut', stagger: 0.2 }, wt(4, 'powerpoint') + 0.6);
+    pop(tl, '#s4ok', wt(4, 'sebesar'), { sfx: 'ding', v: 0.3 });
+    pop(tl, '#s4no', wt(4, 'office') - 0.3);
+  });
+
+  scene(tl, 5, 's5', (t0, t1, b) => {
+    phoneIn(tl, '#s5ph', t0 + 0.1);
+    VIDS.push(['#v5', t0 + 0.2, 0]);
+    pop(tl, '#s5tt', wt(5, 'tiktok'), { r: -20 });
+    tl.fromTo('#s5link', { x: -40, autoAlpha: 0 }, { x: 0, autoAlpha: 1, duration: 0.5, ease: 'back.out(2)' }, wt(5, 'tempel'))
+      .to('#s5link', { x: 150, y: -40, scale: 0.6, autoAlpha: 0, duration: 0.6, ease: 'power2.in' }, wt(5, 'tempel') + 1.1);
+    SFX.push([wt(5, 'tempel'), 'tick', 0.5]);
+    pop(tl, '#s5ok', wt(5, 'langsung'), { sfx: 'kaching', v: 0.25 });
+    pop(tl, '#s5cut', wt(5, 'diedit') - 0.2, { r: 30 });
+    tl.fromTo('#s5edit', { y: 80, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.55, ease: 'back.out(1.8)' }, wt(5, 'diedit'));
+    tl.to('#s5head', { x: 420, duration: 3, ease: 'none' }, wt(5, 'diedit') + 0.4);
+  });
+
+  scene(tl, 6, 's6', (t0, t1, b) => {
+    phoneIn(tl, '#s6ph', t0 + 0.1);
+    VIDS.push(['#v6', t0 + 0.2, 0]);
+    ['#s6n1', '#s6n2', '#s6n3'].forEach((n, j) => {
+      pop(tl, n, t0 + 0.6 + j * 0.35, { diam: true });
+      tl.to(n, { y: -40, rotation: j % 2 ? 15 : -15, duration: 1.6, yoyo: true, repeat: 2, ease: 'sine.inOut' }, t0 + 1 + j * 0.35);
+    });
+    pop(tl, '#s6spk', wt(6, 'speaker') - 0.2);
+    tl.to('#s6spk', { scale: 1.12, duration: 0.18, yoyo: true, repeat: 9 }, wt(6, 'speaker') + 0.4);
+  });
+
+  scene(tl, 7, 's7', (t0, t1, b) => {
+    phoneIn(tl, '#s7ph', t0 + 0.1);
+    VIDS.push(['#v7', t0 + 0.2, 0]);
+    const td = wt(7, 'pindahkan');
+    tl.to('#s7ph', { x: -90, scale: 0.86, duration: 0.6, ease: 'power2.inOut' }, td - 0.4);
+    pop(tl, '#s7drive', td - 0.1);
+    $$('#s7pics .ph').forEach((p, j) => {
+      tl.fromTo(p, { autoAlpha: 0, scale: 0.5 }, { autoAlpha: 1, scale: 1, duration: 0.35, ease: 'back.out(2)' }, td + j * 0.15);
+      tl.to(p, { x: 380 - p.offsetLeft, y: 200 - p.offsetTop, scale: 0.2, rotation: 40, autoAlpha: 0, duration: 0.8, ease: 'power2.in' }, td + 1 + j * 0.25);
+      SFX.push([td + 1.6 + j * 0.25, 'wus', 0.3]);
+    });
+    tl.fromTo('#s7mem', { y: 80, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.5, ease: 'back.out(1.8)' }, td + 0.3);
+    const th = wt(7, 'dihapus');
+    const pct = { v: 92 };
+    tl.to(pct, { v: 41, duration: 1.4, ease: 'power2.inOut', onUpdate: () => { $('#s7pct').textContent = Math.round(pct.v) + '%'; } }, th);
+    tl.to('#s7bar', { width: '41%', background: '#1F9D5B', duration: 1.4, ease: 'power2.inOut' }, th);
+    const te = wt(7, 'cek');
+    tl.to(['#s7drive', '#s7mem'], { autoAlpha: 0, duration: 0.3 }, te - 0.3);
+    tl.fromTo('#s7card', { x: 260, rotation: 20, autoAlpha: 0 }, { x: 0, rotation: -8, autoAlpha: 1, duration: 0.7, ease: 'back.out(1.5)' }, te);
+    tl.to('#s7card', { x: -150, y: 40, rotation: 0, duration: 0.6, ease: 'power2.inOut' }, wt(7, 'tempel') - 0.2);
+    tl.set('#s7nfc1', { opacity: 0 }, 0);
+    tl.fromTo('#s7nfc1', { x: -150, y: 40, scale: 0.8, opacity: 0.9, immediateRender: false }, { scale: 2, opacity: 0, duration: 0.9, repeat: 2, ease: 'power1.out' }, wt(7, 'tempel') + 0.4);
+    pop(tl, '#s7saldo', wt(7, 'tempel') + 1.0, { sfx: 'kaching', v: 0.3 });
+    tl.set('#s7saldo', { x: -150, y: 40 }, wt(7, 'tempel') + 1.0);
+  });
+
+  scene(tl, 8, 's8', (t0, t1, b) => {
+    VIDS.push(['#v8', t0, 2.5]);
+    tl.fromTo('#s8row .float', { y: 40, autoAlpha: 0, scale: 0.5 }, { y: 0, autoAlpha: 1, scale: 1, duration: 0.5, stagger: 0.12, ease: 'back.out(2)' }, t0 + 0.2);
+    SFX.push([t0 + 0.2, 'pop', 0.3], [t0 + 0.5, 'pop', 0.3], [t0 + 0.8, 'pop', 0.3]);
+    tl.fromTo('#s8logo', { scale: 0, rotation: -40 }, { scale: 1, rotation: 0, duration: 0.9, ease: 'elastic.out(1,0.5)' }, wt(8, 'liliya') - 0.3);
+    SFX.push([wt(8, 'liliya') - 0.3, 'boing', 0.45]);
+    pop(tl, '#s8name', wt(8, 'liliya'), { y: 40, diam: true });
+    pop(tl, '#s8tag', wt(8, 'bikin'), { y: 30, sfx: 'lonceng', v: 0.3 });
+  });
+
+  // keterangan per kata
+  const cap = $('#cap');
+  let capLine = -1, spans = [];
+  window._cap = t => {
+    const i = TIM.baris.findIndex(b => t >= b.t0 - 0.2 && t <= b.t1 + 0.4);
+    if (i < 0) { cap.innerHTML = ''; capLine = -1; return; }
+    const b = TIM.baris[i];
+    // pecah baris jadi potongan ±6 kata, tampilkan potongan yang sedang diucapkan
+    const kata = b.kata;
+    let k = kata.findIndex(w => t < w[1]); if (k < 0) k = kata.length - 1;
+    const chunks = []; let cur = [];
+    kata.forEach((w, j) => { cur.push(j); if (cur.length >= 6 || /[.,?!]$/.test(w[2]) && cur.length >= 3) { chunks.push(cur); cur = []; } });
+    if (cur.length) chunks.push(cur);
+    const ch = chunks.find(c => c.includes(k)) || chunks[chunks.length - 1];
+    const key = i + ':' + ch[0];
+    if (key !== capLine) { cap.innerHTML = ch.map(j => `<span>${kata[j][2]}</span>`).join(''); spans = [...cap.children]; capLine = key;
+      gsap.fromTo(cap, { y: 10, opacity: 0.4 }, { y: 0, opacity: 1, duration: 0.15 }); }
+    ch.forEach((j, n) => { spans[n].className = j === k && t >= kata[j][0] ? 'on' : (j < k ? 'sudah' : 'nanti'); });
+  };
+  return TIM.durasi;
+}
+
+async function seek(t) {
+  TL.seek(t, false);
+  window._cap(t);
+  // video: posisi = t - mulai + offset
+  const waits = [];
+  for (const [sel, start, off] of VIDS) {
+    const v = $(sel);
+    const want = Math.max(0, Math.min((v.duration || 99) - 0.05, t - start + off));
+    if (Math.abs(v.currentTime - want) > 0.001) {
+      waits.push(new Promise(r => { v.addEventListener('seeked', r, { once: true }); setTimeout(r, 800); }));
+      v.currentTime = want;
+    }
+  }
+  await Promise.all(waits);
+  await new Promise(r => requestAnimationFrame(() => r()));
+}
+function sfxCues() { return SFX; }
+async function ready() {
+  await document.fonts.ready;
+  await Promise.all($$('video').map(v => v.readyState >= 2 ? 0 : new Promise(r => { v.addEventListener('loadeddata', r, { once: true }); setTimeout(r, 5000); })));
+  return true;
+}
+</script>
+</body>
+</html>

@@ -24,3 +24,7 @@ data/door_lock_token.json
 firmware/**/secrets.h
 data/models/
 data/cctv_dataset/
+
+# video promosi: hasil render & rekaman (besar)
+promo/out/
+promo/klip/
