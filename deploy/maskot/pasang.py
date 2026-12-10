@@ -15,7 +15,7 @@ HV = H + EXT
 E = c['eyes']
 
 
-def grade(im, sat=1.9, warm=1.5, bright=1.15):
+def grade(im, sat=1.65, warm=1.3, bright=1.16):
     """Warna bulu lebih pekat & hangat (render Blender cenderung pucat keabuan)."""
     al = im.getchannel('A')
     x = np.asarray(im.convert('RGB')).astype(float) / 255
@@ -31,8 +31,10 @@ def grade(im, sat=1.9, warm=1.5, bright=1.15):
     return out
 
 
-def webp(src_png, name, crop=None, q=80, graded=False, feather=0):
+def webp(src_png, name, crop=None, q=80, graded=False, feather=0, eye=False):
     im = Image.open(src_png).convert('RGBA')
+    if eye:   # bola mata lebih putih bersih (render cenderung abu-abu)
+        im = grade(im, sat=0.85, warm=0, bright=1.22)
     if graded:
         im = grade(im)
     if feather:
@@ -62,14 +64,14 @@ ext.paste(fur, (0, 0))
 ext.paste(fur.crop((0, H - EXT, W, H)).transpose(Image.FLIP_TOP_BOTTOM), (0, H))
 ext.save(os.path.join(SRC, 'fur-ext.png'))
 webp(os.path.join(SRC, 'fur-ext.png'), 'fur', q=82, graded=True)
-webp(os.path.join(SRC, 'eyes.png'), 'eyes', q=88)
+webp(os.path.join(SRC, 'eyes.png'), 'eyes', q=88, eye=True)
 webp(os.path.join(SRC, 'closed.png'), 'lid', crop=(x0, y0, x1, y1), q=82, graded=True)
 MJ = json.load(open(os.path.join(SRC, 'mouth.json')))
 NM = len(MJ['levels'])
 for i in range(1, NM):          # tingkat 0 (garis senyum) sudah ada di lapisan bulu
     webp(os.path.join(SRC, f'mouth{i}.png'), f'mouth{i}', q=84, graded=True, feather=14)
 
-V = "20261210_3d4"
+V = "20261210_3d5"
 K = W / 400
 
 
