@@ -53,6 +53,8 @@ class DriveMoveManager:
         self.rclone = shutil.which("rclone")
         self.parallel = int(cfg.get("parallel", 4))
         self._bg = set()    # tugas latar (atur tanggal file) agar tidak dibuang GC
+        self._dirs_ok = set()
+        self._mkdir_lock = None
         self._sem = None
         self._free_cache = (0.0, None)
 
@@ -174,6 +176,20 @@ class DriveMoveManager:
                     n += 1
             except Exception as e:
                 return web.json_response({"error": f"Drive tidak terjangkau: {e}"}, status=502)
+
+            # Folder dibuat dulu satu per satu: kiriman bersamaan ke folder baru yang sama membuat Google Drive
+            # menciptakan folder kembar (nama sama), lalu file "hilang" saat diperiksa (diuji 10 Des: 3 dari 4 gagal)
+            folder = rel.rpartition("/")[0]
+            if folder and folder not in self._dirs_ok:
+                if self._mkdir_lock is None:
+                    self._mkdir_lock = asyncio.Lock()
+                async with self._mkdir_lock:
+                    if folder not in self._dirs_ok:
+                        code, _, err = await self._run("mkdir", self._target(folder), timeout=120)
+                        if code != 0:
+                            return web.json_response({"error": "Gagal membuat folder di Drive: "
+                                                      + err.decode(errors="replace").strip()[-200:]}, status=502)
+                        self._dirs_ok.add(folder)
 
             proc = await asyncio.create_subprocess_exec(
                 self.rclone, "rcat", "--size", str(size), "--drive-chunk-size", "32M", self._target(rel),
