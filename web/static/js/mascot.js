@@ -120,13 +120,14 @@
             },
             laugh() {
                 const tl = gsap.timeline();
-                tl.add(lids(0.3, 0.75, 0.2))
+                tl.add(() => camTo(1.04, 200, 205, 0.5, 'power2.out'), 0)   // mundur supaya mulut tak tertutup judul
+                  .add(lids(0.3, 0.75, 0.2), 0)
                   .add(() => smileVis(0), 0)
-                  .add(mouthTo(1, 1.05, 0.22), 0);
+                  .add(mouthTo(0.8, 0.9, 0.22), 0);
                 for (let i = 0; i < 4; i++) {
                     tl.to(face, { scaleY: 0.96, scaleX: 1.03, y: 4, duration: 0.11, ease: 'power1.in' })
                       .to(face, { scaleY: 1.02, scaleX: 0.99, y: -3, duration: 0.13, ease: 'power1.out' })
-                      .to(mouth, { scaleY: i % 2 ? 1 : 0.75, duration: 0.12 }, '<');
+                      .to(mouth, { scaleY: i % 2 ? 0.8 : 0.6, duration: 0.12 }, '<');
                 }
                 tl.to(face, { scaleY: 1, scaleX: 1, y: 0, duration: 0.5, ease: 'elastic.out(1, 0.5)' })
                   .add(mouthTo(0, 0.6, 0.25), '<')
