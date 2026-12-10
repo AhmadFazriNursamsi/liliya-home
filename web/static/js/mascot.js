@@ -47,7 +47,7 @@
                 // up=1: tepi atas turun ke cy+0,5ry; lo=1: tepi bawah naik ke cy-0,3ry (bertumpuk, tanpa celah)
                 y: (i) => {
                     const e = E[i >> 1];
-                    return i % 2 === 0 ? up * (1.5 * e.ry + 2) : -lo * (1.3 * e.ry + 2);
+                    return i % 2 === 0 ? up * (1.5 * e.ry + 7) : -lo * (1.3 * e.ry + 7);
                 },
                 duration: dur ?? 0.25, ease: ease || 'power2.out', overwrite: 'auto',
             });
@@ -82,7 +82,9 @@
         }
 
         function mouthTo(open, wide, dur) {
-            return gsap.to(mouth, { scaleY: open, scaleX: wide ?? (0.7 + open * 0.3), opacity: open > 0.05 ? 1 : 0, duration: dur ?? 0.18, ease: 'back.out(2)', overwrite: 'auto' });
+            const closing = open <= 0.05;   // menutup tanpa pantulan (skala negatif = mulut terbalik)
+            return gsap.to(mouth, { scaleY: Math.max(open, 0.001), scaleX: wide ?? (0.7 + open * 0.3), opacity: closing ? 0 : 1,
+                duration: dur ?? 0.18, ease: closing ? 'power2.in' : 'back.out(1.6)', overwrite: 'auto' });
         }
         function smileVis(v) { gsap.to(smile, { opacity: v, duration: 0.15 }); }
 
