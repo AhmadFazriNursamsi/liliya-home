@@ -167,7 +167,8 @@ a { color: inherit; }
 .app-container[data-tab="docs"] > #panel-docs,
 .app-container[data-tab="unduh"] > #panel-unduh,
 .app-container[data-tab="radio"] > #panel-radio,
-.app-container[data-tab="hp"] > #panel-hp {
+.app-container[data-tab="hp"] > #panel-hp,
+.app-container[data-tab="ai"] > #panel-ai {
     display: flex;
     animation: fadeIn 0.2s ease;
 }
