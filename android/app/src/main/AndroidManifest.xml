@@ -37,6 +37,10 @@
         <package android:name="com.bca" />
         <package android:name="com.bca.mybca.omni.android" />
         <package android:name="id.co.bri.brimo" />
+        <!-- Tab AI Studio: cari browser yang mendukung Custom Tab -->
+        <intent>
+            <action android:name="android.support.customtabs.action.CustomTabsService" />
+        </intent>
     </queries>
 
     <application

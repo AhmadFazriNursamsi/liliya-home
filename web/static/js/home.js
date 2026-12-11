@@ -35,7 +35,7 @@ const BudiHome = (() => {
 
     // ---------- Tabs ----------
     function setTab(tab) {
-        const tabs = ['assistant', 'home', 'cctv', 'router', 'docs', 'unduh', 'radio'];
+        const tabs = ['assistant', 'home', 'cctv', 'router', 'docs', 'unduh', 'radio', 'ai'];
         if (window.BudiAndroid) tabs.push('hp');   // tab HP hanya di APK Liliya
         if (!tabs.includes(tab)) tab = 'assistant';
         if (appContainer.dataset.tab !== tab) window.scrollTo(0, 0);
@@ -2179,6 +2179,27 @@ const BudiHome = (() => {
             show: () => load(false),
             nowPlaying: t => { playing = t; if (loaded) render(); }
         };
+    })();
+
+    // ---------- AI Studio: dibuka di Chrome Custom Tab (APK) / tab baru (web) ----------
+    (() => {
+        const URLS = {
+            apps: 'https://aistudio.google.com/apps',
+            chat: 'https://aistudio.google.com/prompts/new_chat',
+            live: 'https://aistudio.google.com/live'
+        };
+        const inApk = !!window.BudiAndroid;
+        const hasTab = inApk && !!BudiAndroid.openAiStudio;
+        if (inApk && !hasTab) {
+            const note = document.getElementById('ai-note');
+            if (note) note.textContent = 'Perbarui aplikasi Liliya supaya AI Studio terbuka di dalam aplikasi (sekarang masih lewat browser).';
+        }
+        document.querySelectorAll('[data-ai]').forEach(btn => btn.addEventListener('click', () => {
+            const url = URLS[btn.dataset.ai];
+            if (!url) return;
+            if (hasTab) BudiAndroid.openAiStudio(url);
+            else window.open(url, '_blank', 'noopener');
+        }));
     })();
 
     // ---------- Cek saldo kartu (APK Liliya + HP ber-NFC) ----------

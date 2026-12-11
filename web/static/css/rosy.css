@@ -359,3 +359,13 @@ body[data-tab="assistant"] .header-actions a.icon-btn { background: #F8E7B8; col
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
 }
+
+/* Tab AI Studio: kartu bernuansa pink */
+.ai-card { margin-bottom: 12px !important; background: linear-gradient(135deg, #FFF0F2, #FFE0E4); border-color: #F6C4CB; }
+.ai-card .edit-ico { background: var(--grad-deep, #EC6E77); }
+
+/* 9 tab di APK: perkecil sedikit supaya muat di HP 360 px */
+@media (max-width: 370px) {
+    .tab-btn, .bottom-nav.many .tab-btn { width: 33px; }
+    .tab-btn.active, .bottom-nav.many .tab-btn.active { width: 48px; height: 48px; margin: -10px 1px; }
+}

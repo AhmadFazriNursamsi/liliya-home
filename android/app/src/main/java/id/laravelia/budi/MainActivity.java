@@ -892,6 +892,33 @@ public class MainActivity extends Activity {
         if (System.currentTimeMillis() - last > UPDATE_CHECK_EVERY) checkUpdate(false);
     }
 
+    /** Custom Tab bernuansa pink; bilah alamat tersembunyi saat menggulir. */
+    private void openCustomTab(Uri u) {
+        int pink = Color.parseColor("#EC6E77");
+        androidx.browser.customtabs.CustomTabsIntent tab =
+                new androidx.browser.customtabs.CustomTabsIntent.Builder()
+                        .setDefaultColorSchemeParams(new androidx.browser.customtabs.CustomTabColorSchemeParams.Builder()
+                                .setToolbarColor(pink).setNavigationBarColor(Color.WHITE).build())
+                        .setShowTitle(true)
+                        .setUrlBarHidingEnabled(true)
+                        .setShareState(androidx.browser.customtabs.CustomTabsIntent.SHARE_STATE_OFF)
+                        .setStartAnimations(this, android.R.anim.fade_in, android.R.anim.fade_out)
+                        .setExitAnimations(this, android.R.anim.fade_in, android.R.anim.fade_out)
+                        .build();
+        // Utamakan Chrome (login Google & mikrofon paling lancar)
+        String pkg = androidx.browser.customtabs.CustomTabsClient.getPackageName(this,
+                java.util.Arrays.asList("com.android.chrome"), false);
+        if (pkg != null) tab.intent.setPackage(pkg);
+        try {
+            tab.launchUrl(this, u);
+        } catch (android.content.ActivityNotFoundException e) {
+            try { startActivity(new Intent(Intent.ACTION_VIEW, u)); }
+            catch (android.content.ActivityNotFoundException ignored) {
+                Toast.makeText(this, "Tidak ada browser untuk membuka AI Studio", Toast.LENGTH_LONG).show();
+            }
+        }
+    }
+
     // ---------------- Jembatan JavaScript ----------------
 
     private class Bridge {
@@ -940,6 +967,14 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void openStorage() {
             runOnUiThread(() -> startActivity(new Intent(MainActivity.this, StorageActivity.class)));
+        }
+
+        /** Buka Google AI Studio di Chrome Custom Tab (tab AI Studio). Hanya aistudio.google.com. */
+        @JavascriptInterface
+        public void openAiStudio(String url) {
+            Uri u = Uri.parse(url == null ? "" : url);
+            if (!"https".equals(u.getScheme()) || !"aistudio.google.com".equals(u.getHost())) return;
+            runOnUiThread(() -> openCustomTab(u));
         }
 
         /** HP punya NFC (kartu "Cek saldo" hanya ditampilkan bila true). */

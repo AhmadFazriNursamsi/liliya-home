@@ -56,4 +56,6 @@ dependencies {
     // Editor video offline (VideoEditorActivity): potong/gabung, teks, musik, ekspor H.264
     implementation 'androidx.media3:media3-transformer:1.4.1'
     implementation 'androidx.media3:media3-effect:1.4.1'
+    // Google AI Studio di dalam aplikasi (Chrome Custom Tab: login Google tetap bisa)
+    implementation 'androidx.browser:browser:1.8.0'
 }

@@ -17,7 +17,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="/static/css/liliya.css?v=20261210_v1">
     <link rel="stylesheet" href="/static/css/home.css?v=20261204_v1">
-    <link rel="stylesheet" href="/static/css/rosy.css?v=20261210_g2">
+    <link rel="stylesheet" href="/static/css/rosy.css?v=20261211_ai1">
 </head>
 <body class="state-idle" data-tab="assistant">
     <div class="hero" aria-hidden="true">
@@ -318,6 +318,41 @@
             </div>
         </section>
 
+        <!-- AI Studio: Google AI Studio dibuka di dalam Liliya (Chrome Custom Tab di APK) -->
+        <section class="tab-panel" id="panel-ai">
+            <div class="panel-head">
+                <div>
+                    <h2>AI Studio</h2>
+                    <div class="sub">Google AI Studio langsung dari Liliya: buat aplikasi, chat, atau bicara dengan Gemini</div>
+                </div>
+            </div>
+            <div class="edit-card ai-card">
+                <div class="edit-ico"><i class="fa-solid fa-wand-magic-sparkles"></i></div>
+                <div class="edit-txt">
+                    <strong>Buat aplikasi</strong>
+                    <span>Ceritakan aplikasi yang diinginkan, Gemini membuatkan kode &amp; pratinjaunya.</span>
+                </div>
+                <button class="pill-btn primary" data-ai="apps"><i class="fa-solid fa-hammer"></i> Buka</button>
+            </div>
+            <div class="edit-card ai-card">
+                <div class="edit-ico"><i class="fa-solid fa-comments"></i></div>
+                <div class="edit-txt">
+                    <strong>Chat</strong>
+                    <span>Tanya apa saja, unggah gambar/dokumen, atur model Gemini.</span>
+                </div>
+                <button class="pill-btn primary" data-ai="chat"><i class="fa-solid fa-message"></i> Buka</button>
+            </div>
+            <div class="edit-card ai-card">
+                <div class="edit-ico"><i class="fa-solid fa-microphone-lines"></i></div>
+                <div class="edit-txt">
+                    <strong>Bicara langsung</strong>
+                    <span>Ngobrol pakai suara dengan Gemini (izinkan mikrofon saat diminta).</span>
+                </div>
+                <button class="pill-btn primary" data-ai="live"><i class="fa-solid fa-microphone"></i> Buka</button>
+            </div>
+            <div class="rt-note"><i class="fa-solid fa-circle-info"></i> <span id="ai-note">Perintah suara: ketuk kotak ketik di AI Studio, lalu tekan ikon mikrofon di keyboard. Login Google cukup sekali.</span></div>
+        </section>
+
         <!-- Modal Tambah / Edit Perangkat -->
         <div class="modal" id="device-modal" role="dialog" aria-modal="true" hidden>
             <div class="modal-card"></div>
@@ -334,9 +369,10 @@
         <button class="tab-btn" data-tab="unduh"><i class="fa-solid fa-download"></i><span>Unduh</span></button>
         <button class="tab-btn" data-tab="radio"><i class="fa-solid fa-radio"></i><span>Radio</span></button>
         <button class="tab-btn" data-tab="hp" id="tab-btn-hp" hidden><i class="fa-solid fa-mobile-screen"></i><span>HP</span></button>
+        <button class="tab-btn" data-tab="ai"><i class="fa-solid fa-wand-magic-sparkles"></i><span>AI Studio</span></button>
     </nav>
 
-    <script src="/static/js/home.js?v=20261210_g1"></script>
+    <script src="/static/js/home.js?v=20261211_ai1"></script>
     <script src="/static/vendor/gsap/gsap.min.js?v=3.15.1"></script>
     <script src="/static/js/mascot.js?v=20261210_3d5"></script>
     <script src="/static/js/tv-nav.js?v=20261030_v2"></script>
