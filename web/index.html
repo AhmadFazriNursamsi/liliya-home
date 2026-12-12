@@ -352,15 +352,6 @@
             </div>
             <div class="rt-note"><i class="fa-solid fa-circle-info"></i> <span id="ai-note">Perintah suara: ketuk kotak ketik di AI Studio, lalu tekan ikon mikrofon di keyboard. Login Google cukup sekali.</span></div>
         </section>
-
-        <!-- Modal Tambah / Edit Perangkat -->
-        <div class="modal" id="device-modal" role="dialog" aria-modal="true" hidden>
-            <div class="modal-card"></div>
-        </div>
-
-        <div class="modal" id="account-modal" role="dialog" aria-modal="true" aria-labelledby="account-title" hidden>
-            <div class="modal-card"></div>
-        </div>
     </div>
 
     <!-- Navigasi bawah -->
@@ -376,7 +367,16 @@
         <button class="tab-btn" data-tab="ai"><i class="fa-solid fa-wand-magic-sparkles"></i><span>AI Studio</span></button>
     </nav>
 
-    <script src="/static/js/home.js?v=20261212_akun1"></script>
+    <!-- Modal di luar .app-container (z-index: 1) agar tidak tertutup navigasi bawah -->
+    <div class="modal" id="device-modal" role="dialog" aria-modal="true" hidden>
+        <div class="modal-card"></div>
+    </div>
+
+    <div class="modal" id="account-modal" role="dialog" aria-modal="true" aria-labelledby="account-title" hidden>
+        <div class="modal-card"></div>
+    </div>
+
+    <script src="/static/js/home.js?v=20261212_akun2"></script>
     <script src="/static/vendor/gsap/gsap.min.js?v=3.15.1"></script>
     <script src="/static/js/mascot.js?v=20261210_3d5"></script>
     <script src="/static/js/tv-nav.js?v=20261030_v2"></script>
