@@ -191,8 +191,19 @@ const BudiHome = (() => {
             if (navigator.vibrate) navigator.vibrate(15);
             setDevice(id, { state: isOn(d) ? 'off' : 'on' });
         });
+        // Grid digambar ulang setiap ada perubahan; slider kartu lain bisa berpindah ke bawah jari
+        // yang masih menempel dan menerima nilai liar. Hanya terima geseran yang dimulai di slider itu.
+        let touchedSlider = null;
+        homeGrid.addEventListener('pointerdown', (e) => {
+            touchedSlider = e.target.dataset.act === 'brightness' ? e.target : null;
+        });
         homeGrid.addEventListener('change', (e) => {
             if (e.target.dataset.act !== 'brightness') return;
+            if (e.target !== touchedSlider) {
+                renderDevices();
+                return;
+            }
+            touchedSlider = null;
             const id = e.target.closest('.dev-card').dataset.id;
             setDevice(id, { state: 'on', brightness: Number(e.target.value) });
         });
