@@ -28,3 +28,4 @@ data/cctv_dataset/
 # video promosi: hasil render & rekaman (besar)
 promo/out/
 promo/klip/
+data/web_auth_state.json

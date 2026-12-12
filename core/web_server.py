@@ -56,6 +56,8 @@ class WebServer:
         self.app.router.add_get('/login', self.auth.handle_login_page)
         self.app.router.add_post('/login', self.auth.handle_login_submit)
         self.app.router.add_get('/logout', self.auth.handle_logout)
+        self.app.router.add_get('/api/auth/status', self.auth.handle_status)
+        self.app.router.add_post('/api/auth/revoke-all', self.auth.handle_revoke_all)
 
         # Frontend Routes
         self.app.router.add_get('/', self.handle_index)

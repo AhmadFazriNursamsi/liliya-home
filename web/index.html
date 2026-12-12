@@ -76,7 +76,7 @@
                 <button class="icon-btn voice-gpu" id="btn-voice-gpu" title="Suara GPU" aria-label="Suara GPU" hidden><i class="fa-solid fa-microchip"></i></button>
                 <span class="conn-dot" id="conn-dot" title="Terhubung"></span>
                 <button class="icon-btn" id="btn-app-settings" title="Pengaturan aplikasi" aria-label="Pengaturan aplikasi" hidden><i class="fa-solid fa-gear"></i></button>
-                <a class="icon-btn" href="/logout" title="Keluar" aria-label="Keluar"><i class="fa-solid fa-arrow-right-from-bracket"></i></a>
+                <button class="icon-btn" id="btn-account" title="Akun" aria-label="Akun"><i class="fa-solid fa-user-shield"></i></button>
             </div>
         </header>
 
@@ -357,6 +357,10 @@
         <div class="modal" id="device-modal" role="dialog" aria-modal="true" hidden>
             <div class="modal-card"></div>
         </div>
+
+        <div class="modal" id="account-modal" role="dialog" aria-modal="true" aria-labelledby="account-title" hidden>
+            <div class="modal-card"></div>
+        </div>
     </div>
 
     <!-- Navigasi bawah -->
@@ -372,7 +376,7 @@
         <button class="tab-btn" data-tab="ai"><i class="fa-solid fa-wand-magic-sparkles"></i><span>AI Studio</span></button>
     </nav>
 
-    <script src="/static/js/home.js?v=20261212_warna1"></script>
+    <script src="/static/js/home.js?v=20261212_akun1"></script>
     <script src="/static/vendor/gsap/gsap.min.js?v=3.15.1"></script>
     <script src="/static/js/mascot.js?v=20261210_3d5"></script>
     <script src="/static/js/tv-nav.js?v=20261030_v2"></script>

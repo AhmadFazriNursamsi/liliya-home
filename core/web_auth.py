@@ -2,6 +2,7 @@ import asyncio
 import hashlib
 import hmac
 import ipaddress
+import json
 import os
 import time
 from urllib.parse import quote
@@ -39,6 +40,14 @@ class WebAuth:
         self.secret = hashlib.sha256(("budi-session:" + self.password).encode()).digest()
         self.login_page = os.path.join(base_dir, "web", "login.html")
         self._failures = {}
+        # Sesi yang dibuat sebelum waktu ini ditolak ("Keluarkan semua perangkat")
+        self.state_path = os.path.join(base_dir, "data", "web_auth_state.json")
+        self.revoked_before = 0
+        try:
+            with open(self.state_path, encoding="utf-8") as f:
+                self.revoked_before = int(json.load(f).get("revoked_before", 0))
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass
 
         if self.enabled and not self.password:
             print("[WebAuth Warning] web_auth.enabled = true tapi password kosong. Login dinonaktifkan!")
@@ -47,18 +56,34 @@ class WebAuth:
             print(f"[WebAuth] 🔐 Login aktif. Jaringan tanpa login: {', '.join(str(n) for n in self.trusted_networks) or '-'}")
 
     # ---------- Session token ----------
+    # Format: "<kedaluwarsa>.<dibuat>.<hmac>". Format lama "<kedaluwarsa>.<hmac>" hanya berlaku
+    # selama belum pernah ada "Keluarkan semua perangkat".
     def _make_token(self) -> str:
-        expiry = str(int(time.time()) + self.session_days * 86400)
-        sig = hmac.new(self.secret, expiry.encode(), hashlib.sha256).hexdigest()
-        return f"{expiry}.{sig}"
+        now = int(time.time())
+        payload = f"{now + self.session_days * 86400}.{now}"
+        sig = hmac.new(self.secret, payload.encode(), hashlib.sha256).hexdigest()
+        return f"{payload}.{sig}"
 
     def _valid_token(self, token: str) -> bool:
         try:
-            expiry, sig = token.split(".", 1)
-            good = hmac.new(self.secret, expiry.encode(), hashlib.sha256).hexdigest()
-            return hmac.compare_digest(sig, good) and int(expiry) > time.time()
+            payload, sig = token.rsplit(".", 1)
+            parts = payload.split(".")
+            if len(parts) == 2:
+                expiry, issued = int(parts[0]), int(parts[1])
+            elif len(parts) == 1:
+                expiry, issued = int(parts[0]), 0
+            else:
+                return False
+            good = hmac.new(self.secret, payload.encode(), hashlib.sha256).hexdigest()
+            return (hmac.compare_digest(sig, good) and expiry > time.time()
+                    and (issued >= self.revoked_before or not self.revoked_before))
         except Exception:
             return False
+
+    def _set_session_cookie(self, request, resp):
+        secure = request.secure or request.headers.get("X-Forwarded-Proto") == "https" or "Cf-Connecting-Ip" in request.headers
+        resp.set_cookie(COOKIE_NAME, self._make_token(), max_age=self.session_days * 86400,
+                        httponly=True, samesite="Lax", secure=secure, path="/")
 
     # ---------- Checks ----------
     def _is_trusted_peer(self, request) -> bool:
@@ -149,9 +174,7 @@ class WebAuth:
         if hmac.compare_digest(str(data.get("password", "")).encode(), self.password.encode()):
             self._failures.pop(key, None)
             resp = _redirect(nxt)
-            secure = request.secure or request.headers.get("X-Forwarded-Proto") == "https" or "Cf-Connecting-Ip" in request.headers
-            resp.set_cookie(COOKIE_NAME, self._make_token(), max_age=self.session_days * 86400,
-                            httponly=True, samesite="Lax", secure=secure, path="/")
+            self._set_session_cookie(request, resp)
             print(f"[WebAuth] ✅ Login berhasil dari {key}")
             return resp
 
@@ -163,6 +186,30 @@ class WebAuth:
     async def handle_logout(self, request):
         resp = _redirect("/login")
         resp.del_cookie(COOKIE_NAME, path="/")
+        return resp
+
+    async def handle_status(self, request):
+        """Untuk menu akun: di jaringan rumah tidak ada login, jadi tombol Keluar disembunyikan."""
+        return web.json_response({
+            "login": self.enabled,
+            "trusted": self.enabled and self._is_trusted_peer(request),
+            "session_days": self.session_days,
+            "revoked_before": self.revoked_before or None,
+        })
+
+    async def handle_revoke_all(self, request):
+        """Batalkan semua sesi login (mis. HP hilang). Perangkat yang meminta tetap masuk."""
+        if not self.enabled:
+            return web.json_response({"error": "Login tidak aktif."}, status=400)
+        self.revoked_before = int(time.time())
+        tmp = self.state_path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"revoked_before": self.revoked_before}, f)
+        os.replace(tmp, self.state_path)
+        print(f"[WebAuth] 🚪 Semua sesi dikeluarkan oleh {self._client_key(request)}")
+        resp = web.json_response({"ok": True})
+        if not self._is_trusted_peer(request):
+            self._set_session_cookie(request, resp)
         return resp
 
     @staticmethod

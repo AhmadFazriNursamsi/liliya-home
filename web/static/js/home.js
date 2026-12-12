@@ -265,6 +265,81 @@ const BudiHome = (() => {
         }
     }
 
+    // ---------- Menu akun: Keluar & Keluarkan semua perangkat ----------
+    // Dari WiFi rumah / Tailscale server tidak meminta login, jadi "Keluar" di sana tidak berarti apa-apa
+    // (halaman login langsung mengembalikan ke beranda) -> tombolnya hanya muncul saat dibuka dari luar rumah.
+    (() => {
+        const btn = document.getElementById('btn-account');
+        const modal = document.getElementById('account-modal');
+        if (!btn || !modal) return;
+        const card = modal.querySelector('.modal-card');
+
+        function close() {
+            modal.hidden = true;
+            card.innerHTML = '';
+            document.body.classList.remove('modal-open');
+            btn.focus();
+        }
+
+        function render(st, confirming = false, msg = '') {
+            const status = !st.login
+                ? '<i class="fa-solid fa-lock-open"></i> Login tidak aktif di server.'
+                : st.trusted
+                    ? '<i class="fa-solid fa-house-signal"></i> Terhubung lewat <b>jaringan rumah</b>, tidak perlu login. Tombol Keluar hanya ada saat Liliya dibuka dari luar rumah.'
+                    : `<i class="fa-solid fa-lock"></i> Masuk dengan password. Sesi berlaku ${st.session_days} hari.`;
+            const actions = confirming ? `
+                <p class="modal-sub">Semua HP & browser yang login dari luar rumah harus memasukkan password lagi. Perangkat ini tetap masuk.</p>
+                <div class="modal-actions">
+                    <button type="button" class="pill-btn" data-act="cancel">Batal</button>
+                    <button type="button" class="pill-btn danger" data-act="revoke"><i class="fa-solid fa-user-slash"></i> Ya, keluarkan</button>
+                </div>` : `
+                <div class="modal-actions">
+                    ${st.login ? '<button type="button" class="pill-btn danger" data-act="ask-revoke"><i class="fa-solid fa-user-slash"></i> Keluarkan semua perangkat</button><span class="spacer"></span>' : ''}
+                    <button type="button" class="pill-btn" data-close>Tutup</button>
+                    ${st.login && !st.trusted ? '<a class="pill-btn active" href="/logout"><i class="fa-solid fa-arrow-right-from-bracket"></i> Keluar</a>' : ''}
+                </div>`;
+            card.innerHTML = `
+                <h3 id="account-title">Akun</h3>
+                <p class="modal-sub">${status}</p>
+                ${msg ? `<p class="modal-sub"><b>${esc(msg)}</b></p>` : ''}
+                ${actions}`;
+            (card.querySelector('[data-act="cancel"]') || card.querySelector('[data-close]'))?.focus();
+        }
+
+        let state = null;
+        btn.addEventListener('click', async () => {
+            modal.hidden = false;
+            document.body.classList.add('modal-open');
+            card.innerHTML = '<div class="modal-loading">Memuat…</div>';
+            try {
+                state = await api('/api/auth/status');
+                render(state);
+            } catch (e) {
+                card.innerHTML = `<p class="modal-sub">${esc(e.message)}</p>
+                    <div class="modal-actions"><a class="pill-btn" href="/logout">Keluar</a><button type="button" class="pill-btn" data-close>Tutup</button></div>`;
+            }
+        });
+
+        modal.addEventListener('click', async (e) => {
+            if (e.target === modal || e.target.closest('[data-close]')) return close();
+            const act = e.target.closest('[data-act]')?.dataset.act;
+            if (act === 'ask-revoke') render(state, true);
+            else if (act === 'cancel') render(state);
+            else if (act === 'revoke') {
+                e.target.closest('button').disabled = true;
+                try {
+                    await api('/api/auth/revoke-all', { method: 'POST' });
+                    render(state, false, 'Semua perangkat lain sudah dikeluarkan.');
+                } catch (err) {
+                    render(state, false, err.message);
+                }
+            }
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && !modal.hidden) close();
+        });
+    })();
+
     // ---------- Tambah / Edit / Hapus perangkat ----------
     const DeviceEditor = (() => {
         const modal = document.getElementById('device-modal');
