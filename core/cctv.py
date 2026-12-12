@@ -173,7 +173,10 @@ class CCTVManager:
 
     async def _onvif_post(self, onvif: OnvifPTZ, url: str, body: str, timeout: float = 10) -> str:
         session = await self._http()
-        async with session.post(url, data=onvif.envelope(body), headers={"Content-Type": "application/soap+xml"},
+        # Connection: close -> Tapo menutup koneksi keep-alive yang menganggur; memakai ulang koneksi basi
+        # memicu ServerDisconnectedError di tengah PullMessages
+        async with session.post(url, data=onvif.envelope(body),
+                                headers={"Content-Type": "application/soap+xml", "Connection": "close"},
                                 timeout=aiohttp.ClientTimeout(total=timeout)) as r:
             text = await r.text()
             if r.status != 200:
@@ -181,7 +184,7 @@ class CCTVManager:
             return text
 
     async def _motion_watch(self, cam_id: str, onvif: OnvifPTZ):
-        address, renew_at, backoff, failing = None, 0, 5, False
+        address, renew_at, backoff, failing, retried = None, 0, 5, False, False
         while True:
             try:
                 if address is None:
@@ -205,16 +208,33 @@ class CCTVManager:
                 xml = await self._onvif_post(onvif, address, PULL_BODY, timeout=45)
                 self._handle_motion_xml(cam_id, xml)
                 self._split_long_motion(cam_id)
-                backoff, failing = 5, False
+                backoff, failing, retried = 5, False, False
             except asyncio.CancelledError:
+                await self._onvif_unsubscribe(onvif, address)
                 raise
             except Exception as e:
+                if address and not retried:
+                    # Satu kegagalan sesaat: ulangi pada langganan yang sama, event gerakan tetap berjalan
+                    retried = True
+                    await asyncio.sleep(1)
+                    continue
+                retried = False
+                # Lepas langganan lama; kamera hanya menampung sedikit PullPoint (sisanya baru habis setelah 10 menit)
+                await self._onvif_unsubscribe(onvif, address)
                 if not failing:
                     print(f"[CCTV] Event gerakan '{cam_id}' terputus: {e!r}, mencoba lagi...")
                 failing, address = True, None
                 self._close_motion(cam_id, time.time())
                 await asyncio.sleep(backoff)
                 backoff = min(backoff * 2, 120)
+
+    async def _onvif_unsubscribe(self, onvif: OnvifPTZ, address):
+        if not address:
+            return
+        try:
+            await self._onvif_post(onvif, address, '<Unsubscribe xmlns="http://docs.oasis-open.org/wsn/b-2"/>', timeout=5)
+        except Exception:
+            pass
 
     def _handle_motion_xml(self, cam_id: str, xml: str):
         now = time.time()
