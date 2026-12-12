@@ -150,6 +150,26 @@ def _clean_aliases(value, name: str) -> List[str]:
 
 
 PROTECTED_DEVICE_KEYS = {"id", "tuya_id", "type", "local_key", "ip", "mac", "last_updated"}
+COLOR_MODES = ("white", "colour")
+
+
+def _clean_light_updates(updates: Dict[str, Any]) -> Dict[str, Any]:
+    """Warna lampu dari aplikasi/suara: nilai di luar rentang dirapikan, mode tak dikenal dibuang."""
+    out = dict(updates)
+    if "color_mode" in out and out["color_mode"] not in COLOR_MODES:
+        out.pop("color_mode")
+    for key, lo, hi in (("saturation", 0, 100), ("white_temp", 0, 100)):
+        if key in out:
+            try:
+                out[key] = max(lo, min(hi, int(out[key])))
+            except (TypeError, ValueError):
+                out.pop(key)
+    if "hue" in out:
+        try:
+            out["hue"] = int(out["hue"]) % 360
+        except (TypeError, ValueError):
+            out.pop("hue")
+    return out
 
 class SmartHomeRealtimeDB:
     def __init__(self, db_path="data/smart_home_db.json", web_server=None, firebase_bridge=None, tuya_bridge=None):
@@ -254,12 +274,13 @@ class SmartHomeRealtimeDB:
             if device_id in self.devices:
                 device = self.devices[device_id]
                 # Field identitas/penargetan tidak boleh diubah lewat update status
-                updates = {k: v for k, v in updates.items() if k not in PROTECTED_DEVICE_KEYS}
+                updates = _clean_light_updates({k: v for k, v in updates.items() if k not in PROTECTED_DEVICE_KEYS})
 
                 # Cek apakah ada perubahan nyata (Deduplikasi untuk mencegah loop/echo)
                 has_changed = False
                 for k, v in updates.items():
-                    if k in ["state", "brightness", "is_open", "motion_detected", "temperature", "speed", "status"] and device.get(k) != v:
+                    if k in ["state", "brightness", "is_open", "motion_detected", "temperature", "speed", "status",
+                             "color_mode", "hue", "saturation", "white_temp"] and device.get(k) != v:
                         has_changed = True
                         break
                         
@@ -294,7 +315,7 @@ class SmartHomeRealtimeDB:
 
                 # Kontrol perangkat fisik via Tuya Cloud Bridge jika aktif
                 if push_to_device and self.tuya_bridge:
-                    self.tuya_bridge.push_device_update(device_id, updates, tuya_id=device.get("tuya_id"))
+                    self.tuya_bridge.push_device_update(device_id, updates, tuya_id=device.get("tuya_id"), device=dict(device))
                     
                 return device
         return None

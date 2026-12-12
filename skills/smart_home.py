@@ -1,6 +1,15 @@
 from typing import Optional
 from core.smart_home_db import SmartHomeRealtimeDB
 
+# Nama warna -> (hue, saturasi). Yang lebih panjang dicek dulu ("merah muda" sebelum "merah").
+COLOR_NAMES = [
+    ("merah muda", 330, 60), ("pink", 330, 60), ("hijau muda", 100, 80), ("biru muda", 200, 70),
+    ("toska", 175, 100), ("tosca", 175, 100), ("cyan", 185, 100), ("magenta", 300, 100),
+    ("oranye", 25, 100), ("orange", 25, 100), ("jingga", 25, 100), ("kuning", 50, 100),
+    ("merah", 0, 100), ("hijau", 120, 100), ("biru", 240, 100), ("ungu", 275, 100), ("nila", 255, 100),
+]
+WHITE_TEMPS = [("hangat", 0), ("kuning", 0), ("netral", 50), ("natural", 50), ("dingin", 100), ("terang", 100)]
+
 class SmartHomeSkill:
     def __init__(self, db: SmartHomeRealtimeDB):
         self.db = db
@@ -11,8 +20,8 @@ class SmartHomeSkill:
         
         Args:
             device_name: Nama perangkat yang ingin dikontrol (contoh: 'lampu ruang tamu', 'lampu kamar', 'semua lampu', 'ac kamar', 'kipas angin').
-            action: Aksi yang dilakukan: 'turn_on' (nyalakan), 'turn_off' (matikan), 'set_brightness' (atur kecerahan), 'set_temperature' (atur suhu AC), 'set_speed' (atur kecepatan kipas).
-            value: Nilai opsional jika ada (contoh: '50' untuk kecerahan 50%, '22' untuk suhu AC 22°C, '3' untuk kecepatan kipas).
+            action: Aksi yang dilakukan: 'turn_on' (nyalakan), 'turn_off' (matikan), 'set_brightness' (atur kecerahan), 'set_color' (ganti warna lampu), 'set_white' (lampu putih, hangat sampai dingin), 'set_temperature' (atur suhu AC), 'set_speed' (atur kecepatan kipas).
+            value: Nilai opsional jika ada (contoh: '50' untuk kecerahan 50%, 'biru' / 'merah' / 'ungu' / 'merah muda' untuk set_color, 'hangat' / 'netral' / 'dingin' untuk set_white, '22' untuk suhu AC 22°C, '3' untuk kecepatan kipas).
         """
         matched_devices = self.db.find_device(device_name)
         if not matched_devices:
@@ -44,6 +53,35 @@ class SmartHomeSkill:
                     self.db.update_device_state(dev_id, {"state": "on", "brightness": 50}, source="perintah suara/Gemini")
                     results.append(f"kecerahan {dev_name} diatur ke 50%")
                     
+            elif action_clean in ["set_color", "warna", "ganti_warna"]:
+                if dev_type != "light":
+                    results.append(f"{dev_name} tidak bisa diganti warnanya")
+                    continue
+                name = str(value or "").lower()
+                hit = next(((h, s) for n, h, s in COLOR_NAMES if n in name), None)
+                if "putih" in name:
+                    temp = next((t for n, t in WHITE_TEMPS if n in name), 50)
+                    self.db.update_device_state(dev_id, {"state": "on", "color_mode": "white", "white_temp": temp}, source="perintah suara/Gemini")
+                    results.append(f"{dev_name} diganti ke putih")
+                elif hit:
+                    self.db.update_device_state(dev_id, {"state": "on", "color_mode": "colour", "hue": hit[0], "saturation": hit[1]}, source="perintah suara/Gemini")
+                    results.append(f"{dev_name} diganti ke warna {value}")
+                else:
+                    pilihan = "merah, oranye, kuning, hijau, toska, biru, ungu, merah muda"
+                    results.append(f"warna '{value}' belum dikenal untuk {dev_name}; pilihan: {pilihan}, atau putih")
+
+            elif action_clean in ["set_white", "putih", "suhu_warna"]:
+                if dev_type != "light":
+                    results.append(f"{dev_name} tidak punya mode putih")
+                    continue
+                name = str(value or "netral").lower()
+                digits = "".join(filter(str.isdigit, name))
+                temp = int(digits) if digits else next((t for n, t in WHITE_TEMPS if n in name), 50)
+                temp = max(0, min(100, temp))
+                self.db.update_device_state(dev_id, {"state": "on", "color_mode": "white", "white_temp": temp}, source="perintah suara/Gemini")
+                kata = "hangat" if temp < 35 else "dingin" if temp > 65 else "netral"
+                results.append(f"{dev_name} diganti ke putih {kata}")
+
             elif action_clean in ["set_temperature", "suhu_ac", "atur_suhu"]:
                 try:
                     temp_num = int("".join(filter(str.isdigit, str(value)))) if value else 24
@@ -123,7 +161,10 @@ class SmartHomeSkill:
             t = d.get("type")
             if t == "light":
                 st = "menyala" if d.get("state") == "on" else "mati"
-                return f"{d['name']} saat ini sedang {st} dengan kecerahan {d.get('brightness', 100)}%."
+                warna = ""
+                if d.get("state") == "on" and d.get("color_mode") == "colour":
+                    warna = f", mode warna (hue {d.get('hue', 0)}°)"
+                return f"{d['name']} saat ini sedang {st} dengan kecerahan {d.get('brightness', 100)}%{warna}."
             elif t == "ac":
                 st = "menyala" if d.get("state") == "on" else "mati"
                 return f"{d['name']} sedang {st} pada suhu {d.get('temperature', 24)}°C."

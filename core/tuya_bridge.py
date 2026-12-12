@@ -1,3 +1,4 @@
+import base64
 import os
 import threading
 import time
@@ -16,6 +17,26 @@ CATEGORY_TYPES = {
     "fs": "fan", "kt": "ac", "ktkzq": "ac",
 }
 SWITCH_CODES = ("switch_led", "switch_1", "switch", "switch_led_1")
+COLOUR_KEYS = ("color_mode", "hue", "saturation", "white_temp")
+
+
+def _is_on(value) -> bool:
+    return str(value).lower() in ["on", "true", "1", "nyalakan", "buka"]
+
+
+def _clamp_int(value, lo: int, hi: int, default: int) -> int:
+    try:
+        return max(lo, min(hi, int(value)))
+    except (TypeError, ValueError):
+        return default
+
+
+def mesh_hsv(hue, saturation, value) -> str:
+    """Warna lampu Bluetooth mesh Tuya (DP 11, colour_data_raw): base64 dari 4 byte
+    [hue tinggi, hue rendah, saturasi 0-100, nilai 1-100]. Diuji di lampu halaman depan 12 Des 2026."""
+    h = _clamp_int(hue, 0, 100000, 0) % 360
+    raw = bytes((h >> 8, h & 0xFF, _clamp_int(saturation, 0, 100, 100), _clamp_int(value, 1, 100, 100)))
+    return base64.b64encode(raw).decode("ascii")
 
 
 class TuyaCloudBridge:
@@ -85,22 +106,42 @@ class TuyaCloudBridge:
                     print(f"[TuyaBridge] Gagal deteksi DP perangkat '{name}': {e}")
         threading.Thread(target=_detect, daemon=True).start()
 
-    def _local_dps(self, tuya_dev_id: str, updates: dict) -> dict:
-        """Ubah updates BUDI menjadi DP lokal: nyala/mati (DP 1) dan kecerahan (DP 3, 10-1000)."""
+    def _local_steps(self, tuya_dev_id: str, updates: dict, device: Optional[dict] = None) -> List[dict]:
+        """Ubah updates BUDI menjadi urutan paket DP lokal: nyala/mati (DP 1), kecerahan (DP 3, 10-1000),
+        mode putih/warna (DP 2), suhu putih (DP 4, 0 = hangat) dan warna (DP 11).
+        Lampu mengabaikan DP 11 bila dikirim satu paket dengan DP 2, jadi mode dan warna dikirim terpisah."""
         dev = self.local_devices.get(tuya_dev_id) or {}
-        dps = {}
-        if "state" in updates:
-            is_on = (str(updates["state"]).lower() in ["on", "true", "1", "nyalakan", "buka"])
-            dps[str(dev.get("switch_dp", 1))] = is_on
-        if "brightness" in updates and updates.get("state") != "off":
-            try:
-                val_pct = max(1, min(100, int(updates["brightness"])))
-                dps[str(dev.get("bright_dp", 3))] = max(10, val_pct * 10)
-            except Exception:
-                pass
-        return dps
+        sw = str(dev.get("switch_dp", 1))
+        if "state" in updates and not _is_on(updates["state"]):
+            return [{sw: False}]
+        state = {**(device or {}), **updates}
+        mode = "colour" if state.get("color_mode") == "colour" else "white"
+        bright = _clamp_int(state.get("brightness"), 1, 100, 100)
+        first = {sw: True} if "state" in updates else {}
+        touched = any(k in updates for k in COLOUR_KEYS)
+        steps = []
+        if mode == "colour" and (touched or "brightness" in updates):
+            # Dalam mode warna kecerahan ikut di byte nilai DP 11; DP 3 diabaikan lampu
+            if first:
+                steps.append(first)
+            steps.append({str(dev.get("mode_dp", 2)): "colour"})
+            steps.append({str(dev.get("colour_dp", 11)): mesh_hsv(state.get("hue", 0), state.get("saturation", 100), bright)})
+            return steps
+        if "color_mode" in updates:
+            if first:
+                steps.append(first)
+                first = {}
+            steps.append({str(dev.get("mode_dp", 2)): "white"})
+        white = dict(first)
+        if "brightness" in updates or "color_mode" in updates:
+            white[str(dev.get("bright_dp", 3))] = max(10, bright * 10)
+        if "white_temp" in updates or "color_mode" in updates:
+            white[str(dev.get("temp_dp", 4))] = _clamp_int(state.get("white_temp"), 0, 100, 50) * 10
+        if white:
+            steps.append(white)
+        return steps
 
-    def _send_local(self, tuya_dev_id: str, dps: dict) -> bool:
+    def _send_local(self, tuya_dev_id: str, steps: List[dict]) -> bool:
         """Kirim DP langsung ke gateway di LAN. Gateway tidak pernah membalas perintah,
         jadi 'berhasil' berarti perintah terkirim tanpa gangguan koneksi. Koneksi ke gateway
         kadang putus-sambung, karena itu dicoba ulang beberapa kali."""
@@ -117,12 +158,16 @@ class TuyaCloudBridge:
                     gw.set_socketTimeout(5)
                     gw.set_socketRetryLimit(1)
                     sub = tinytuya.Device(tuya_dev_id, cid=dev["node_id"], parent=gw)
-                    # Jangan tunggu balasan: gateway tidak pernah membalas, menunggu hanya menambah jeda 5 dtk
-                    res = sub._send_receive(sub.generate_payload(tinytuya.CONTROL, dps), getresponse=False)
-                    if isinstance(res, dict) and res.get("Err"):
-                        raise ConnectionError(res.get("Error") or res.get("Err"))
+                    for i, dps in enumerate(steps):
+                        if i:
+                            time.sleep(0.4)  # lampu butuh jeda antara mode (DP 2) dan warna (DP 11)
+                        # Jangan tunggu balasan: gateway tidak pernah membalas, menunggu hanya menambah jeda 5 dtk
+                        res = sub._send_receive(sub.generate_payload(tinytuya.CONTROL, dps), getresponse=False)
+                        if isinstance(res, dict) and res.get("Err"):
+                            raise ConnectionError(res.get("Error") or res.get("Err"))
                     time.sleep(0.3)  # beri waktu gateway membaca sebelum koneksi ditutup
-                    print(f"[TuyaBridge] 🏠 Perintah lokal terkirim ke '{dev.get('name', tuya_dev_id)}': {dps}")
+                    shown = steps[0] if len(steps) == 1 else steps
+                    print(f"[TuyaBridge] 🏠 Perintah lokal terkirim ke '{dev.get('name', tuya_dev_id)}': {shown}")
                     return True
                 except Exception as e:
                     print(f"[TuyaBridge] Kirim lokal ke '{dev.get('name', tuya_dev_id)}' gagal (percobaan {attempt}): {e}")
@@ -135,7 +180,7 @@ class TuyaCloudBridge:
                             pass
         return False
 
-    def _repeat_local(self, tuya_dev_id: str, dps: dict) -> None:
+    def _repeat_local(self, tuya_dev_id: str, steps: List[dict]) -> None:
         """Kirim ulang untuk lampu yang sinyal Bluetooth-nya lemah (tuya_local.devices.<id>.repeat).
         Berhenti bila ada perintah baru untuk lampu yang sama."""
         dev = self.local_devices.get(tuya_dev_id) or {}
@@ -144,9 +189,10 @@ class TuyaCloudBridge:
             time.sleep(float(dev.get("repeat_gap", 2)))
             if self._last_command_at.get(tuya_dev_id, 0) != sent_at:
                 return
-            self._send_local(tuya_dev_id, dps)
+            self._send_local(tuya_dev_id, steps)
 
-    def push_device_update(self, device_id: str, updates: dict, tuya_id: Optional[str] = None):
+    def push_device_update(self, device_id: str, updates: dict, tuya_id: Optional[str] = None,
+                           device: Optional[dict] = None):
         """Mengirim perintah perubahan state / brightness: lokal lewat gateway dulu, Tuya Cloud sebagai cadangan."""
         if not self.enabled or not (self.cloud or self.local_devices):
             return
@@ -170,15 +216,17 @@ class TuyaCloudBridge:
 
         def _worker():
             try:
-                # Nyala/mati dan kecerahan: coba lokal dulu, cloud hanya bila gateway tidak terjangkau
-                dps = self._local_dps(tuya_dev_id, updates) if tuya_dev_id in self.local_devices else {}
-                if dps:
-                    if self._send_local(tuya_dev_id, dps):
+                # Nyala/mati, kecerahan dan warna: coba lokal dulu, cloud hanya bila gateway tidak terjangkau
+                steps = self._local_steps(tuya_dev_id, updates, device) if tuya_dev_id in self.local_devices else []
+                if steps:
+                    if self._send_local(tuya_dev_id, steps):
                         if self._db:
                             self._db.set_device_report(device_id, {"unresponsive": False})
-                        self._repeat_local(tuya_dev_id, dps)
+                        self._repeat_local(tuya_dev_id, steps)
                         return
                     print(f"[TuyaBridge] Gateway lokal tidak terjangkau, pakai Tuya Cloud untuk '{device_id}'")
+                    if not ({"state", "brightness"} & updates.keys()):
+                        return  # Tuya Cloud tidak mendukung warna lampu Bluetooth ini
                 if not self.cloud:
                     return
 

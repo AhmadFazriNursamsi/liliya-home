@@ -78,7 +78,7 @@ const BudiHome = (() => {
 
     function describe(d) {
         switch (d.type) {
-            case 'light': return isOn(d) ? `Menyala · ${d.brightness ?? 100}%` : 'Mati';
+            case 'light': return isOn(d) ? `Menyala · ${d.brightness ?? 100}%${d.color_mode === 'colour' ? ' · Warna' : ''}` : 'Mati';
             case 'ac': return isOn(d) ? `Menyala · ${d.temperature ?? 24}°C` : 'Mati';
             case 'fan': return isOn(d) ? `Menyala · Kecepatan ${d.speed ?? 1}` : 'Mati';
             case 'sensor_climate': return `${d.temperature ?? '--'}°C · ${d.humidity ?? '--'}%`;
@@ -101,7 +101,12 @@ const BudiHome = (() => {
         const cls = ['dev-card', switchable ? 'switchable' : '', on ? 'is-on' : '', isAlert(d) ? 'alert' : '', pending.has(d.id) ? 'pending' : '', d.online === false ? 'offline' : ''].join(' ');
         let extra = '';
         if (d.type === 'light' && on) {
-            extra = `<div class="dev-extra"><i class="fa-solid fa-sun"></i><input type="range" min="5" max="100" step="5" value="${Number(d.brightness ?? 100)}" data-act="brightness" aria-label="Kecerahan"></div>`;
+            const colour = d.color_mode === 'colour';
+            const tune = colour
+                ? `<input type="range" class="hue-range" min="0" max="355" step="5" value="${Number(d.hue ?? 0)}" data-act="hue" aria-label="Warna">`
+                : `<input type="range" class="temp-range" min="0" max="100" step="5" value="${Number(d.white_temp ?? 50)}" data-act="white_temp" aria-label="Putih hangat ke dingin">`;
+            extra = `<div class="dev-extra"><i class="fa-solid fa-sun"></i><input type="range" min="5" max="100" step="5" value="${Number(d.brightness ?? 100)}" data-act="brightness" aria-label="Kecerahan"></div>`
+                + `<div class="dev-extra"><button class="mode-btn${colour ? ' is-colour' : ''}" data-act="mode" title="${colour ? 'Ganti ke putih' : 'Ganti ke warna'}" aria-label="${colour ? 'Ganti ke putih' : 'Ganti ke warna'}"><i class="fa-solid ${colour ? 'fa-palette' : 'fa-temperature-half'}"></i></button>${tune}</div>`;
         } else if (d.type === 'ac' && on) {
             extra = `<div class="dev-extra"><button class="step-btn" data-act="temp" data-delta="-1">−</button><span class="step-val">${Number(d.temperature ?? 24)}°C</span><button class="step-btn" data-act="temp" data-delta="1">+</button></div>`;
         } else if (d.type === 'fan' && on) {
@@ -109,7 +114,7 @@ const BudiHome = (() => {
         }
         return `<div class="${cls}" data-id="${esc(d.id)}" ${switchable ? 'role="switch" aria-checked="' + on + '" tabindex="0"' : ''}>
             <div class="dev-top">
-                <div class="dev-icon"><i class="fa-solid ${esc(d.icon || 'fa-plug')}"></i></div>
+                <div class="dev-icon"${on && d.type === 'light' && d.color_mode === 'colour' ? ` style="background:hsl(${Number(d.hue ?? 0)},90%,55%)"` : ''}><i class="fa-solid ${esc(d.icon || 'fa-plug')}"></i></div>
                 ${switchable ? '<span class="switch"></span>' : ''}
             </div>
             <div class="dev-bottom">
@@ -183,6 +188,11 @@ const BudiHome = (() => {
                 const t = Math.max(16, Math.min(30, Number(d.temperature ?? 24) + Number(btn.dataset.delta)));
                 return setDevice(id, { temperature: t });
             }
+            if (btn && btn.dataset.act === 'mode') {
+                return setDevice(id, d.color_mode === 'colour'
+                    ? { state: 'on', color_mode: 'white', white_temp: Number(d.white_temp ?? 50) }
+                    : { state: 'on', color_mode: 'colour', hue: Number(d.hue ?? 0), saturation: Number(d.saturation ?? 100) });
+            }
             if (btn && btn.dataset.act === 'speed') {
                 const s = Math.max(1, Math.min(3, Number(d.speed ?? 1) + Number(btn.dataset.delta)));
                 return setDevice(id, { speed: s });
@@ -194,18 +204,23 @@ const BudiHome = (() => {
         // Grid digambar ulang setiap ada perubahan; slider kartu lain bisa berpindah ke bawah jari
         // yang masih menempel dan menerima nilai liar. Hanya terima geseran yang dimulai di slider itu.
         let touchedSlider = null;
+        const SLIDERS = ['brightness', 'white_temp', 'hue'];
         homeGrid.addEventListener('pointerdown', (e) => {
-            touchedSlider = e.target.dataset.act === 'brightness' ? e.target : null;
+            touchedSlider = SLIDERS.includes(e.target.dataset.act) ? e.target : null;
         });
         homeGrid.addEventListener('change', (e) => {
-            if (e.target.dataset.act !== 'brightness') return;
+            const act = e.target.dataset.act;
+            if (!SLIDERS.includes(act)) return;
             if (e.target !== touchedSlider) {
                 renderDevices();
                 return;
             }
             touchedSlider = null;
             const id = e.target.closest('.dev-card').dataset.id;
-            setDevice(id, { state: 'on', brightness: Number(e.target.value) });
+            const v = Number(e.target.value);
+            if (act === 'white_temp') return setDevice(id, { state: 'on', color_mode: 'white', white_temp: v });
+            if (act === 'hue') return setDevice(id, { state: 'on', color_mode: 'colour', hue: v, saturation: 100 });
+            setDevice(id, { state: 'on', brightness: v });
         });
         homeGrid.addEventListener('keydown', (e) => {
             if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('switchable')) {
