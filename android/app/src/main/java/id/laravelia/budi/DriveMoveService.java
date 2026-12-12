@@ -53,7 +53,8 @@ public class DriveMoveService extends Service {
         volatile boolean running, finished;
         volatile String current = "", message = "";
         final AtomicInteger total = new AtomicInteger(), done = new AtomicInteger(),
-                skipped = new AtomicInteger(), failed = new AtomicInteger();
+                skipped = new AtomicInteger(), failed = new AtomicInteger(), undeleted = new AtomicInteger(),
+                hidden = new AtomicInteger();
         final AtomicLong bytesTotal = new AtomicLong(), bytesDone = new AtomicLong(), freed = new AtomicLong();
         volatile long startedAt;
     }
@@ -119,6 +120,8 @@ public class DriveMoveService extends Service {
         STATE.done.set(0);
         STATE.skipped.set(0);
         STATE.failed.set(0);
+        STATE.undeleted.set(0);
+        STATE.hidden.set(0);
         STATE.bytesDone.set(0);
         STATE.freed.set(0);
         long sum = 0;
@@ -201,6 +204,13 @@ public class DriveMoveService extends Service {
     }
 
     private void moveOne(File f) throws Exception {
+        // Sampah Galeri (.trashed-*), file yang masih ditulis (.pending-*) dan file tersembunyi lain tidak
+        // dipindah; daftar "File besar" di Bersihkan Memori ikut menampilkannya
+        if (f.getName().startsWith(".")) {
+            STATE.hidden.incrementAndGet();
+            STATE.bytesDone.addAndGet(f.length());   // agar bilah kemajuan tetap penuh
+            return;
+        }
         if (!f.exists() || !f.isFile()) {
             STATE.skipped.incrementAndGet();
             return;
@@ -279,6 +289,8 @@ public class DriveMoveService extends Service {
         if (f.delete()) {
             STATE.freed.addAndGet(size);
             deletedPaths.add(f.getAbsolutePath());
+        } else if (f.exists()) {
+            STATE.undeleted.incrementAndGet();
         }
     }
 
@@ -380,9 +392,12 @@ public class DriveMoveService extends Service {
 
     private void finish(String summary) {
         State s = STATE;
-        String text = summary + " " + Math.max(0, s.done.get() - s.failed.get()) + " file tersimpan di Drive"
+        String text = summary + " " + Math.max(0, s.done.get() - s.failed.get() - s.hidden.get()) + " file tersimpan di Drive"
                 + (deleteAfter ? ", " + StorageActivity.human(s.freed.get()) + " dibebaskan" : "")
-                + (s.failed.get() > 0 ? ", " + s.failed.get() + " gagal" : "") + ".";
+                + (s.failed.get() > 0 ? ", " + s.failed.get() + " gagal" : "")
+                + (s.hidden.get() > 0 ? ", " + s.hidden.get() + " file Sampah/tersembunyi dilewati" : "") + "."
+                + (s.undeleted.get() > 0 ? " " + s.undeleted.get() + " file sudah aman di Drive tapi gagal dihapus dari HP"
+                        + " (cek izin \"Akses semua file\" untuk Liliya)." : "");
         s.message = text;
         s.running = false;
         s.finished = true;
