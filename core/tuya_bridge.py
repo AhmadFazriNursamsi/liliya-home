@@ -203,8 +203,9 @@ class TuyaCloudBridge:
             # Tidak ada mapping untuk device_id ini, lewati
             return
 
-        # Anti-Flicker & Debounce: Jika status yang diminta sama dengan yang baru saja dikirim (< 5 detik), abaikan
-        if "state" in updates and "brightness" not in updates:
+        # Anti-Flicker & Debounce: Jika status yang diminta sama dengan yang baru saja dikirim (< 5 detik), abaikan.
+        # Hanya untuk perintah nyala/mati murni; perubahan kecerahan/warna membawa state "on" dan tidak boleh terbuang.
+        if set(updates) == {"state"}:
             is_on = (str(updates["state"]).lower() in ["on", "true", "1", "nyalakan", "buka"])
             last_state, last_time = self._last_sent_states.get(tuya_dev_id, (None, 0))
             if last_state == is_on and (time.time() - last_time) < 5.0:
