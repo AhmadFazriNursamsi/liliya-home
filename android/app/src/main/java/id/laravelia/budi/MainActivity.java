@@ -947,6 +947,23 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> startActivity(new Intent(MainActivity.this, DriveMoveActivity.class)));
         }
 
+        /** Tab Radio, pilihan "HP ini": putar di HP lewat RadioService (tetap jalan saat layar mati). */
+        @JavascriptInterface
+        public void radioPlay(String url, String name) {
+            if (url == null || !(url.startsWith("http://") || url.startsWith("https://"))) return;
+            runOnUiThread(() -> RadioService.play(MainActivity.this, url, name == null ? "Radio" : name));
+        }
+
+        @JavascriptInterface
+        public void radioStop() {
+            runOnUiThread(() -> RadioService.stop(MainActivity.this));
+        }
+
+        @JavascriptInterface
+        public String radioState() {
+            return RadioService.stateJson();
+        }
+
         /** Buka layar Bersihkan Memori HP (cache, file besar, hapus). */
         /** Warna bilah status mengikuti tab (tema pink). light = ikon gelap. */
         @JavascriptInterface

@@ -2197,37 +2197,119 @@ const BudiHome = (() => {
         return { load, update: s => { st = s; if (!busy) render(); } };
     })();
 
-    // ---------- Radio: 20 radio Indonesia terpopuler, diputar di speaker STB ----------
+    // ---------- Radio: 20 radio Indonesia terpopuler, diputar di speaker STB atau di HP ini ----------
     const Radio = (() => {
         const listBox = document.getElementById('radio-list');
         const nowBox = document.getElementById('radio-now');
         const nowTitle = document.getElementById('radio-now-title');
+        const nowWhere = document.getElementById('radio-now-where');
+        const outBox = document.getElementById('radio-out');
+        const OUT_KEY = 'liliya.radioOutput';
         let stations = [];
         let playing = '';       // judul dari server: "⏳ Memutar: X", "📻 X", "X", atau ""
         let loaded = false;
+        let output = 'server';
+        try { if (localStorage.getItem(OUT_KEY) === 'hp') output = 'hp'; } catch (e) {}
+
+        // Radio di HP ini: APK Liliya memakai RadioService (tetap jalan saat layar mati),
+        // browser biasa memakai <audio> (berhenti bila halaman ditutup).
+        const native = () => !!(window.BudiAndroid && BudiAndroid.radioPlay);
+        let phone = { state: 'idle', title: '' };
+        let audioEl = null;
+        let pollTimer = null;
 
         const cleanTitle = t => String(t || '').replace(/^⏳ Memutar: /, '').replace(/^📻 /, '').trim();
         const isLoading = () => playing.startsWith('⏳');
 
         function render() {
-            const name = cleanTitle(playing);
-            nowBox.hidden = !name;
-            nowTitle.textContent = isLoading() ? name + ' (memuat…)' : name;
+            outBox.querySelectorAll('button').forEach(b => {
+                b.classList.toggle('on', b.dataset.out === output);
+                b.setAttribute('aria-checked', b.dataset.out === output);
+            });
+            const onServer = cleanTitle(playing);
+            const onPhone = phone.state !== 'idle' ? phone.title : '';
+            const phoneLoading = phone.state === 'loading';
+            // Kotak "sedang diputar": utamakan HP ini, lalu speaker rumah
+            const shown = onPhone ? 'hp' : (onServer ? 'server' : '');
+            nowBox.hidden = !shown;
+            nowBox.dataset.where = shown;
+            nowWhere.textContent = shown === 'hp' ? 'Sedang diputar di HP ini' : 'Sedang diputar di speaker rumah';
+            const loadingNow = shown === 'hp' ? phoneLoading : isLoading();
+            nowTitle.textContent = (shown === 'hp' ? onPhone : onServer) + (loadingNow ? ' (memuat…)' : '');
             if (!stations.length) return;
             listBox.innerHTML = stations.map((s, i) => {
-                const active = s.name === name;
+                const where = s.name === onPhone ? 'hp' : (s.name === onServer ? 'server' : '');
+                const loading = where === 'hp' ? phoneLoading : (where === 'server' && isLoading());
                 const meta = [s.place, ...(s.tags || [])].filter(Boolean).slice(0, 3).join(' · ');
-                const btn = active
-                    ? (isLoading() ? '<i class="fa-solid fa-spinner fa-spin"></i> Memuat' : '<i class="fa-solid fa-stop"></i> Stop')
+                const btn = where
+                    ? (loading ? '<i class="fa-solid fa-spinner fa-spin"></i> Memuat' : '<i class="fa-solid fa-stop"></i> Stop')
                     : '<i class="fa-solid fa-play"></i> Putar';
-                return `<div class="radio-row ${active ? 'active' : ''}">
+                return `<div class="radio-row ${where ? 'active' : ''}">
                         <span class="radio-rank">${i + 1}</span>
-                        <span class="rt-info"><strong>${esc(s.name)}</strong><small>${esc(meta || 'Radio')}</small></span>
-                        <button class="unduh-save ${active ? '' : 'idle'}" data-${active ? 'stop' : 'play'}="${esc(s.uuid)}">${btn}</button></div>`;
+                        <span class="rt-info"><strong>${esc(s.name)}</strong><small>${esc(meta || 'Radio')}${where === 'hp' ? ' · di HP ini' : ''}</small></span>
+                        <button class="unduh-save ${where ? '' : 'idle'}" ${where ? `data-stop="${where}"` : `data-play="${esc(s.uuid)}"`}>${btn}</button></div>`;
             }).join('');
         }
 
+        function readNative() {
+            if (!native()) return;
+            try {
+                const st = JSON.parse(BudiAndroid.radioState());
+                if (st.error) toast(st.error);
+                phone = { state: st.state || 'idle', title: st.title || '' };
+            } catch (e) {
+                phone = { state: 'idle', title: '' };
+            }
+        }
+
+        function watchPhone() {
+            clearInterval(pollTimer);
+            pollTimer = setInterval(() => {
+                readNative();
+                render();
+                if (phone.state === 'idle') clearInterval(pollTimer);
+            }, 1500);
+        }
+
+        function phonePlay(s) {
+            phone = { state: 'loading', title: s.name };
+            render();
+            if (native()) {
+                BudiAndroid.radioPlay(s.url, s.name);
+                watchPhone();
+                return;
+            }
+            if (!audioEl) {
+                audioEl = new Audio();
+                audioEl.addEventListener('playing', () => { phone.state = 'playing'; render(); });
+                audioEl.addEventListener('waiting', () => { if (phone.state !== 'idle') { phone.state = 'loading'; render(); } });
+                audioEl.addEventListener('error', () => {
+                    if (phone.state === 'idle') return;
+                    phone = { state: 'idle', title: '' };
+                    render();
+                    toast('Radio ini tidak bisa diputar di browser HP.');
+                });
+            }
+            // Halaman https tidak boleh memutar stream http (mixed content) -> diteruskan lewat server
+            const direct = s.url.startsWith('https:') || location.protocol === 'http:';
+            audioEl.src = direct ? s.url : '/api/radio/stream/' + encodeURIComponent(s.uuid);
+            audioEl.play().catch(() => {});
+        }
+
+        function phoneStop() {
+            phone = { state: 'idle', title: '' };
+            if (native()) BudiAndroid.radioStop();
+            if (audioEl) {
+                audioEl.pause();
+                audioEl.removeAttribute('src');
+                audioEl.load();
+            }
+            render();
+        }
+
         async function load(refresh = false) {
+            readNative();
+            if (phone.state !== 'idle') watchPhone();
             try {
                 const data = await api('/api/radio/top' + (refresh ? '?refresh=1' : ''));
                 stations = data.stations || [];
@@ -2243,6 +2325,7 @@ const BudiHome = (() => {
         async function play(uuid) {
             const s = stations.find(x => x.uuid === uuid);
             if (!s) return;
+            if (output === 'hp') return phonePlay(s);
             playing = '⏳ Memutar: ' + s.name;
             render();
             try {
@@ -2268,9 +2351,20 @@ const BudiHome = (() => {
         listBox.addEventListener('click', e => {
             const p = e.target.closest('[data-play]');
             if (p) return play(p.dataset.play);
-            if (e.target.closest('[data-stop]')) stop();
+            const st = e.target.closest('[data-stop]');
+            if (st) st.dataset.stop === 'hp' ? phoneStop() : stop();
         });
-        document.getElementById('btn-radio-stop')?.addEventListener('click', stop);
+        document.getElementById('btn-radio-stop')?.addEventListener('click', () => {
+            nowBox.dataset.where === 'hp' ? phoneStop() : stop();
+        });
+        outBox.addEventListener('click', e => {
+            const b = e.target.closest('[data-out]');
+            if (!b) return;
+            output = b.dataset.out;
+            try { localStorage.setItem(OUT_KEY, output); } catch (err) {}
+            render();
+        });
+        render();
         document.getElementById('btn-radio-refresh')?.addEventListener('click', () => {
             listBox.innerHTML = '<div class="modal-loading"><i class="fa-solid fa-spinner fa-spin"></i> Memuat...</div>';
             load(true);

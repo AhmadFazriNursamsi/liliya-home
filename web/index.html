@@ -16,7 +16,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="/static/css/liliya.css?v=20261211_ai2">
-    <link rel="stylesheet" href="/static/css/home.css?v=20261212_warna1">
+    <link rel="stylesheet" href="/static/css/home.css?v=20261214_radiohp1">
     <link rel="stylesheet" href="/static/css/rosy.css?v=20261211_ai1">
 </head>
 <body class="state-idle" data-tab="assistant">
@@ -266,15 +266,22 @@
             <div class="panel-head">
                 <div>
                     <h2>Radio</h2>
-                    <div class="sub" id="radio-summary">Radio Indonesia terpopuler, diputar di speaker rumah</div>
+                    <div class="sub" id="radio-summary">Radio Indonesia terpopuler, di speaker rumah atau di HP ini</div>
                 </div>
                 <div class="pill-row">
                     <button class="pill-btn icon" id="btn-radio-refresh" title="Muat ulang" aria-label="Muat ulang"><i class="fa-solid fa-rotate"></i></button>
                 </div>
             </div>
+            <div class="radio-out">
+                <span>Putar di</span>
+                <div class="seg-ctl" id="radio-out" role="radiogroup" aria-label="Putar di">
+                    <button data-out="server" role="radio"><i class="fa-solid fa-house"></i> Speaker rumah</button>
+                    <button data-out="hp" role="radio"><i class="fa-solid fa-mobile-screen"></i> HP ini</button>
+                </div>
+            </div>
             <div class="radio-now" id="radio-now" hidden>
                 <span class="radio-rank"><i class="fa-solid fa-tower-broadcast"></i></span>
-                <span class="rt-info"><small>Sedang diputar di speaker</small><strong id="radio-now-title"></strong></span>
+                <span class="rt-info"><small id="radio-now-where">Sedang diputar di speaker rumah</small><strong id="radio-now-title"></strong></span>
                 <button class="unduh-save" id="btn-radio-stop"><i class="fa-solid fa-stop"></i> Stop</button>
             </div>
             <div class="rt-list" id="radio-list"><div class="modal-loading"><i class="fa-solid fa-spinner fa-spin"></i> Memuat...</div></div>
@@ -376,7 +383,7 @@
         <div class="modal-card"></div>
     </div>
 
-    <script src="/static/js/home.js?v=20261212_akun2"></script>
+    <script src="/static/js/home.js?v=20261214_radiohp1"></script>
     <script src="/static/vendor/gsap/gsap.min.js?v=3.15.1"></script>
     <script src="/static/js/mascot.js?v=20261210_3d5"></script>
     <script src="/static/js/tv-nav.js?v=20261030_v2"></script>

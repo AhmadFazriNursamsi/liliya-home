@@ -20,6 +20,7 @@
     <!-- Pindah ke Google Drive (DriveMoveService): tetap jalan saat layar mati -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <!-- Bisa dipasang di Android TV: layar sentuh tidak wajib, Leanback opsional -->
@@ -93,6 +94,10 @@
             android:name=".DriveMoveService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <service
+            android:name=".RadioService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
         <activity
             android:name=".StorageActivity"
             android:exported="false"

@@ -2,6 +2,8 @@
 
 Urutan memakai clickcount Radio Browser (jumlah pendengar lewat direktori itu per hari), bukan rating resmi.
 Hanya stasiun dari daftar ini yang bisa diputar lewat API, jadi web tidak bisa menyuruh STB membuka URL sembarang.
+URL stream ikut dikirim ke web agar bisa diputar di HP ("HP ini"); stream http untuk halaman https diteruskan
+lewat /api/radio/stream/{uuid} karena browser menolak audio http di halaman https.
 """
 import asyncio
 import re
@@ -30,6 +32,7 @@ class RadioManager:
         app.router.add_get("/api/radio/top", self.handle_top)
         app.router.add_post("/api/radio/play", self.handle_play)
         app.router.add_post("/api/radio/stop", self.handle_stop)
+        app.router.add_get("/api/radio/stream/{uuid}", self.handle_stream)
 
     async def _fetch(self, session, path):
         last = None
@@ -99,8 +102,7 @@ class RadioManager:
             stations = self._stations
         mp = self._get_media_player()
         playing = mp.current_title if mp and mp.is_playing() else ""
-        public = [{k: v for k, v in s.items() if k != "url"} for s in stations]
-        return web.json_response({"stations": public, "playing": playing, "updated": self._fetched_at})
+        return web.json_response({"stations": stations, "playing": playing, "updated": self._fetched_at})
 
     async def handle_play(self, request):
         try:
@@ -118,6 +120,35 @@ class RadioManager:
         asyncio.ensure_future(self._count_click(uuid))
         print(f"[Radio] 📻 Diputar dari tab Radio: {station['name']}")
         return web.json_response({"status": "ok", "playing": station["name"]})
+
+    async def handle_stream(self, request):
+        """Teruskan stream radio ke HP (pilihan "HP ini" di browser dengan halaman https)."""
+        if not self._stations:
+            try:
+                await self.top()
+            except Exception:
+                pass
+        uuid = request.match_info["uuid"]
+        station = next((s for s in self._stations if s["uuid"] == uuid), None)
+        if not station:
+            return web.json_response({"error": "Radio tidak ada di daftar."}, status=404)
+        timeout = aiohttp.ClientTimeout(total=None, sock_connect=10, sock_read=30)
+        try:
+            async with aiohttp.ClientSession(headers={"User-Agent": USER_AGENT}, timeout=timeout) as s:
+                async with s.get(station["url"]) as up:
+                    if up.status != 200:
+                        return web.json_response({"error": f"Stasiun menjawab HTTP {up.status}"}, status=502)
+                    resp = web.StreamResponse(headers={"Content-Type": up.headers.get("Content-Type", "audio/mpeg"),
+                                                       "Cache-Control": "no-store"})
+                    await resp.prepare(request)
+                    try:
+                        async for chunk in up.content.iter_chunked(16384):
+                            await resp.write(chunk)
+                    except (ConnectionResetError, aiohttp.ClientError, asyncio.TimeoutError):
+                        pass   # pendengar berhenti / stasiun putus
+                    return resp
+        except (aiohttp.ClientError, asyncio.TimeoutError) as e:
+            return web.json_response({"error": f"Stasiun tidak bisa dihubungi: {e}"}, status=502)
 
     async def handle_stop(self, request):
         mp = self._get_media_player()

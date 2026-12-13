@@ -954,3 +954,7 @@ a.rt-device { text-decoration: none; }
 .edit-card .pill-btn { flex: none; }
 .edit-card.old .pill-btn { background: #fff; }
 
+
+/* Tab Radio: pilihan tempat memutar (speaker rumah / HP ini) */
+.radio-out { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; font-size: 0.82rem; color: var(--text-muted); }
+.radio-out .seg-ctl button i { margin-right: 4px; }
