@@ -15,6 +15,13 @@ RADIO_STATIONS = {
     "elshinta": "https://stream.elshinta.com/live"
 }
 
+
+def _last_error(stderr) -> str:
+    """Baris ERROR/terakhir dari keluaran yt-dlp, agar kegagalan terlihat di log."""
+    lines = [l for l in (stderr or "").splitlines() if l.strip()]
+    errs = [l for l in lines if l.startswith("ERROR")]
+    return ((errs or lines or ["(tanpa pesan)"])[-1])[:240]
+
 class MediaPlayerSkill:
     def __init__(self, config, event_bridge=None):
         self.config = config.get("skills", {})
@@ -181,10 +188,10 @@ class MediaPlayerSkill:
             try:
                 yt_bin = shutil.which("yt-dlp") or "/usr/local/bin/yt-dlp" or "yt-dlp"
                 
-                # 1. Ekstraksi URL streaming langsung dengan Android Client (bypass YouTube Kids & 403 Forbidden)
+                # 1. Ekstraksi URL streaming langsung. Klien dipilih otomatis oleh yt-dlp: memaksa
+                #    player_client=android,mweb (Des 2026) hanya menghasilkan gambar tanpa runtime JavaScript.
                 stream_cmd = [
                     yt_bin,
-                    "--extractor-args", "youtube:player_client=android,mweb",
                     "--no-check-certificates",
                     "--geo-bypass",
                     "-f", "ba/b",
@@ -193,6 +200,8 @@ class MediaPlayerSkill:
                 ]
                 res_url = subprocess.run(stream_cmd, capture_output=True, text=True, timeout=20)
                 stream_url = res_url.stdout.strip().splitlines()[0] if (res_url and res_url.stdout) else ""
+                if not stream_url:
+                    print(f"[MediaPlayer] ⚠️ URL stream gagal: {_last_error(res_url.stderr)}")
 
                 # 2. Tunggu sampai suara respon BUDI (TTS aplay) selesai membaca di speaker STB
                 self._wait_for_tts_finish()
@@ -217,14 +226,13 @@ class MediaPlayerSkill:
 
                 dl_cmd = [
                     yt_bin,
-                    "--extractor-args", "youtube:player_client=android,mweb",
                     "--no-check-certificates",
                     "--geo-bypass",
                     "-f", "ba/b",
                     "-o", dl_file,
                     f"ytsearch1:{search_query}"
                 ]
-                subprocess.run(dl_cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=25)
+                res_dl = subprocess.run(dl_cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, timeout=25)
 
                 if os.path.exists(dl_file):
                     with self.lock:
@@ -235,6 +243,9 @@ class MediaPlayerSkill:
                         if self.event_bridge:
                             self.event_bridge.broadcast_now_playing(f"🎵 {title_display}")
                         return
+                print(f"[MediaPlayer] ❌ Lagu '{title_display}' gagal diunduh: {_last_error(res_dl.stderr)}")
+                if self.event_bridge:
+                    self.event_bridge.broadcast_now_playing("")
 
             except Exception as e:
                 print(f"[MediaPlayer Error] {e}")
