@@ -29,3 +29,6 @@ data/cctv_dataset/
 promo/out/
 promo/klip/
 data/web_auth_state.json
+promo3d/out/
+promo3d/klip/
+promo3d/frame/
