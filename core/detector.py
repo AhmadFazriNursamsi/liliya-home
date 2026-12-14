@@ -29,17 +29,22 @@ try:
 except ImportError:          # fitur dimatikan bila library belum terpasang
     ort = None
 
-# Kelas model COCO yang dipakai -> (kunci, label Indonesia, emoji, ambang keyakinan)
-COCO_CLASSES = {
-    0: ("person", "Orang", "🚶", 0.50),
-    14: ("bird", "Burung/ayam", "🐔", 0.40),
-    15: ("cat", "Kucing", "🐈", 0.40),
-    16: ("dog", "Anjing", "🐕", 0.45),
-    17: ("horse", "Kuda", "🐎", 0.45),
-    18: ("sheep", "Kambing", "🐐", 0.40),
-    19: ("cow", "Sapi", "🐄", 0.45),
+# Kunci objek -> (label Indonesia, emoji, ambang keyakinan). Kunci lama (COCO) tetap ada supaya riwayat
+# kejadian lama tetap tampil; model khusus rumah (liliya_cctv_*.onnx) memakai person/chicken/goat/cat.
+CLASS_INFO = {
+    "person": ("Orang", "🚶", 0.50),
+    "chicken": ("Ayam", "🐔", 0.45),
+    "goat": ("Kambing", "🐐", 0.45),
+    "cat": ("Kucing", "🐈", 0.40),
+    "bird": ("Burung/ayam", "🐔", 0.40),
+    "dog": ("Anjing", "🐕", 0.45),
+    "horse": ("Kuda", "🐎", 0.45),
+    "sheep": ("Kambing", "🐐", 0.40),
+    "cow": ("Sapi", "🐄", 0.45),
 }
-LABELS = {key: (name, emoji) for key, name, emoji, _ in COCO_CLASSES.values()}
+# Kelas COCO yang dipakai bila model tidak menyimpan daftar nama (yolo11n bawaan): indeks -> kunci
+COCO_INDEX = {0: "person", 14: "bird", 15: "cat", 16: "dog", 17: "horse", 18: "sheep", 19: "cow"}
+LABELS = {key: (name, emoji) for key, (name, emoji, _) in CLASS_INFO.items()}
 FRAME_W, FRAME_H = 640, 360      # gambar dari stream SD (juga ukuran simpanan dataset)
 
 
@@ -99,7 +104,25 @@ class ObjectDetector:
             opts.inter_op_num_threads = 1
             setattr(self, attr, ort.InferenceSession(self.model_path, opts, providers=["CPUExecutionProvider"]))
             self._input = getattr(self, attr).get_inputs()[0].name
+            self._classes = self._class_map(getattr(self, attr))
         return getattr(self, attr)
+
+    @staticmethod
+    def _class_map(session):
+        """Indeks kelas model -> (kunci, ambang). Model ekspor Ultralytics menyimpan `names` di metadata ONNX;
+        model COCO 80 kelas memakai COCO_INDEX."""
+        import ast
+        names = None
+        try:
+            raw = session.get_modelmeta().custom_metadata_map.get("names")
+            names = ast.literal_eval(raw) if raw else None
+        except (ValueError, SyntaxError, AttributeError):
+            names = None
+        if not names or len(names) >= 80:
+            idx = COCO_INDEX
+        else:
+            idx = {int(i): str(n) for i, n in names.items()}
+        return {i: (k, CLASS_INFO[k][2]) for i, k in idx.items() if k in CLASS_INFO}
 
     # ---------- pelacakan di rekaman (kotak bergerak saat diputar ulang) ----------
     async def track(self, video_path: str, start: float, duration: float, keys, ignore_zones=(), fps: float = 4, cool_down=None):
@@ -166,7 +189,7 @@ class ObjectDetector:
         cls = scores.argmax(1)
         conf = scores[np.arange(len(cls)), cls]
         dets = []
-        for c, (key, _, _, thr) in COCO_CLASSES.items():
+        for c, (key, thr) in self._classes.items():
             m = (cls == c) & (conf >= thr)
             if not m.any():
                 continue
