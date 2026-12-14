@@ -958,3 +958,24 @@ a.rt-device { text-decoration: none; }
 /* Tab Radio: pilihan tempat memutar (speaker rumah / HP ini) */
 .radio-out { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; font-size: 0.82rem; color: var(--text-muted); }
 .radio-out .seg-ctl button i { margin-right: 4px; }
+
+/* ---------- Server ---------- */
+#panel-server.is-loading #btn-server-refresh i { animation: fa-spin 1s linear infinite; }
+.sv-banner { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 18px; border: 1px solid var(--border); }
+.sv-banner > i { font-size: 1.4rem; }
+.sv-banner strong { display: block; font-size: 0.95rem; }
+.sv-banner small { display: block; margin-top: 2px; font-size: 0.78rem; color: var(--text-muted); }
+.sv-banner.ok { background: #E8F6EC; border-color: #BFE3CB; }
+.sv-banner.ok > i { color: #2F8A4C; }
+.sv-banner.bad { background: #FBE4E1; border-color: #F2BDB6; }
+.sv-banner.bad > i { color: var(--red); }
+.sv-status { grid-template-columns: repeat(3, 1fr); }
+@media (max-width: 420px) { .sv-status { grid-template-columns: repeat(2, 1fr); } }
+.sv-row { cursor: default; text-decoration: none; }
+a.sv-row { cursor: pointer; }
+.sv-dot { flex: 0 0 12px; height: 12px; border-radius: 50%; background: #2F8A4C; box-shadow: 0 0 0 4px #E3F4E8; margin: 0 6px 0 4px; }
+.sv-dot.warn { background: #D99A1E; box-shadow: 0 0 0 4px #FCEFD2; }
+.sv-dot.bad { background: var(--red); box-shadow: 0 0 0 4px #FBE4E1; }
+.sv-open { color: var(--text-sub); font-size: 0.8rem; }
+.rt-info small.sv-note { color: var(--red); }
+.rt-info small.sv-desc { font-size: 0.72rem; }

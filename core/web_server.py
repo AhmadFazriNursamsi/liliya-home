@@ -15,6 +15,7 @@ from core.unduh import UnduhManager
 from core.radio import RadioManager
 from core.door_lock import DoorLockManager
 from core.drive_move import DriveMoveManager
+from core.server_status import ServerStatusManager
 
 class WebServer:
     def __init__(self, config, event_bridge=None, smart_home_db=None, host="0.0.0.0", port=8080):
@@ -41,6 +42,7 @@ class WebServer:
         self.unduh = UnduhManager(config, self.base_dir)
         self.drive_move = DriveMoveManager(config)
         self.radio = RadioManager(lambda: getattr(self.event_bridge, "media_player", None))
+        self.server_status = ServerStatusManager(config)
         self.door_lock = DoorLockManager(config, self.base_dir)
         self.door_lock.push = self.push
         self.door_lock.broadcast = self.broadcast
@@ -96,6 +98,9 @@ class WebServer:
         self.radio.register_routes(self.app)
         # APK Liliya: pindahkan file HP ke Google Drive lewat STB (WiFi rumah saja)
         self.drive_move.register_routes(self.app)
+
+        # Tab Server: kesehatan server, layanan systemd, situs web (hanya baca)
+        self.server_status.register_routes(self.app)
 
         # Kunci pintu pintar (ESP32 RFID + servo + sensor pintu)
         self.door_lock.register_routes(self.app)

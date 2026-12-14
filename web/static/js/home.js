@@ -35,7 +35,7 @@ const BudiHome = (() => {
 
     // ---------- Tabs ----------
     function setTab(tab) {
-        const tabs = ['assistant', 'home', 'cctv', 'router', 'docs', 'unduh', 'radio', 'ai'];
+        const tabs = ['assistant', 'home', 'cctv', 'router', 'docs', 'unduh', 'radio', 'server', 'ai'];
         if (window.BudiAndroid) tabs.push('hp');   // tab HP hanya di APK Liliya
         if (!tabs.includes(tab)) tab = 'assistant';
         if (appContainer.dataset.tab !== tab) window.scrollTo(0, 0);
@@ -55,6 +55,7 @@ const BudiHome = (() => {
         if (tab === 'docs') Docs.show(); else Docs.hide();
         if (tab === 'unduh') Unduh.show(); else Unduh.hide();
         if (tab === 'radio') Radio.show();
+        if (tab === 'server') ServerStatus.show(); else ServerStatus.hide();
     }
 
     // Sapaan besar di hero + tanggal
@@ -2373,6 +2374,155 @@ const BudiHome = (() => {
         return {
             show: () => load(false),
             nowPlaying: t => { playing = t; if (loaded) render(); }
+        };
+    })();
+
+    // ---------- Server: layanan & situs web di server rumah (hanya baca) ----------
+    const ServerStatus = (() => {
+        const panel = document.getElementById('panel-server');
+        const summary = document.getElementById('server-summary');
+        const banner = document.getElementById('server-banner');
+        const sysBox = document.getElementById('server-system');
+        const sitesBox = document.getElementById('server-sites');
+        const svcBox = document.getElementById('server-services');
+        let timer = null, busy = false;
+
+        function dur(sec) {
+            if (sec == null) return '';
+            const d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60);
+            return d ? `${d} hari ${h} jam` : h ? `${h} jam ${m} mnt` : `${Math.max(m, 1)} mnt`;
+        }
+        function size(b) {
+            if (b == null) return '';
+            return b >= 1e9 ? `${(b / 1e9).toFixed(1).replace('.', ',')} GB` : `${Math.round(b / 1e6)} MB`;
+        }
+        const pct = (u, t) => Math.round(u / t * 100);
+        const STATE = { active: 'Berjalan', activating: 'Sedang dinyalakan', deactivating: 'Sedang dimatikan',
+                        inactive: 'Mati', failed: 'Gagal', 'not-found': 'Tidak terpasang', unknown: 'Tidak diketahui' };
+
+        function renderSystem(sy) {
+            const t = sy.cpu_temp, mem = sy.mem, disk = sy.disk, bat = sy.battery;
+            const cards = [];
+            cards.push(`<div class="rt-stat ok"><i class="fa-solid fa-power-off"></i>
+                <div><strong>Nyala ${esc(dur(sy.uptime) || '-')}</strong><small>sejak terakhir dihidupkan</small></div></div>`);
+            cards.push(`<div class="rt-stat ${t == null ? '' : t >= 80 ? 'bad' : t >= 70 ? 'warn' : 'ok'}"><i class="fa-solid fa-temperature-half"></i>
+                <div><strong>Suhu ${t == null ? '-' : String(Math.round(t)) + '°C'}</strong><small>${t == null ? 'tidak terbaca' : t >= 80 ? 'terlalu panas' : t >= 70 ? 'agak panas' : 'normal'}</small></div></div>`);
+            if (sy.load) {
+                const busyPct = Math.min(100, Math.round(sy.load[0] / (sy.cores || 1) * 100));
+                cards.push(`<div class="rt-stat ${busyPct >= 90 ? 'warn' : 'ok'}"><i class="fa-solid fa-microchip"></i>
+                    <div><strong>Prosesor ${busyPct}%</strong><small>beban rata-rata 1 mnt</small></div></div>`);
+            }
+            if (mem) {
+                const p = pct(mem.used, mem.total);
+                cards.push(`<div class="rt-stat ${p >= 90 ? 'warn' : 'ok'}"><i class="fa-solid fa-memory"></i>
+                    <div><strong>Memori ${p}%</strong><small>${size(mem.used)} dari ${size(mem.total)}</small></div></div>`);
+            }
+            if (disk) {
+                const p = pct(disk.used, disk.total);
+                cards.push(`<div class="rt-stat ${p >= 90 ? 'bad' : p >= 80 ? 'warn' : 'ok'}"><i class="fa-solid fa-hard-drive"></i>
+                    <div><strong>Disk ${p}%</strong><small>sisa ${size(disk.total - disk.used)}</small></div></div>`);
+            }
+            if (bat) {
+                const onBat = bat.ac === false;
+                const st = onBat ? 'pakai baterai (listrik padam?)' : bat.status === 'Charging' ? 'sedang mengisi' : 'listrik tersambung';
+                cards.push(`<div class="rt-stat ${onBat ? (bat.percent <= 20 ? 'bad' : 'warn') : 'ok'}"><i class="fa-solid ${onBat ? 'fa-battery-half' : 'fa-plug'}"></i>
+                    <div><strong>Baterai ${bat.percent}%</strong><small>${st}</small></div></div>`);
+            }
+            sysBox.innerHTML = cards.join('');
+        }
+
+        function probeText(p) {
+            if (!p) return '';
+            if (p.ok) return `${p.ms} ms`;
+            return p.code ? `error ${p.code}` : 'tidak menjawab';
+        }
+
+        function renderSites(sites) {
+            sitesBox.innerHTML = sites.map(s => {
+                const pub = s.public, loc = s.local;
+                const ok = pub ? pub.ok : (loc && loc.ok);
+                let note = '';
+                if (pub && !pub.ok && loc && loc.ok) note = 'Situs hidup di server, tapi tidak bisa dibuka dari internet (cek tunnel Cloudflare).';
+                else if (!ok) note = (pub && pub.error) || 'Situs tidak menjawab.';
+                const host = s.url ? s.url.replace(/^https?:\/\//, '') : '';
+                const tags = [];
+                if (pub) tags.push(`<span class="rt-tag ${pub.ok ? '' : 'off'}">Publik ${esc(probeText(pub))}</span>`);
+                if (loc) tags.push(`<span class="rt-tag ${loc.ok ? '' : 'off'}">Lokal ${esc(probeText(loc))}</span>`);
+                const inner = `<span class="sv-dot ${ok ? 'ok' : 'bad'}"></span>
+                    <span class="rt-info"><strong>${esc(s.name)}</strong><small><span class="mono">${esc(host)}</span>${tags.join('')}</small>
+                    ${note ? `<small class="sv-note">${esc(note)}</small>` : ''}</span>`;
+                return s.url
+                    ? `<a class="rt-device sv-row" href="${esc(s.url)}" target="_blank" rel="noopener">${inner}<i class="fa-solid fa-arrow-up-right-from-square sv-open"></i></a>`
+                    : `<div class="rt-device sv-row">${inner}</div>`;
+            }).join('') || '<div class="rt-note">Belum ada situs yang dipantau.</div>';
+        }
+
+        function renderServices(list, otherFailed) {
+            const rows = list.map(s => {
+                const ok = s.state === 'active';
+                const warn = ['activating', 'deactivating', 'reloading'].includes(s.state);
+                const bits = [];
+                if (ok && s.since != null) bits.push(`nyala ${dur(s.since)}`);
+                if (s.mem) bits.push(size(s.mem));
+                if (s.restarts) bits.push(`dimulai ulang ${s.restarts}x`);
+                return `<div class="rt-device sv-row">
+                    <span class="sv-dot ${ok ? 'ok' : warn ? 'warn' : 'bad'}"></span>
+                    <span class="rt-info"><strong>${esc(s.name)}</strong>
+                    <small><span class="rt-tag ${ok ? '' : 'off'}">${esc(STATE[s.state] || s.state)}</span>${esc(bits.join(' · '))}</small>
+                    ${s.desc ? `<small class="sv-desc">${esc(s.desc)} · <span class="mono">${esc(s.unit)}</span></small>` : ''}</span></div>`;
+            });
+            (otherFailed || []).forEach(u => rows.push(`<div class="rt-device sv-row">
+                <span class="sv-dot bad"></span>
+                <span class="rt-info"><strong class="mono">${esc(u)}</strong><small><span class="rt-tag off">Gagal</span>layanan sistem lain</small></span></div>`));
+            svcBox.innerHTML = rows.join('');
+        }
+
+        function render(d) {
+            const badSites = d.sites.filter(s => !(s.public ? s.public.ok : s.local && s.local.ok));
+            const badSvc = d.services.filter(s => s.state !== 'active');
+            const problems = badSites.length + badSvc.length + (d.other_failed || []).length;
+            banner.hidden = false;
+            banner.className = 'sv-banner ' + (problems ? 'bad' : 'ok');
+            banner.innerHTML = problems
+                ? `<i class="fa-solid fa-triangle-exclamation"></i><div><strong>${problems} masalah</strong><small>${esc([
+                    ...badSites.map(s => s.name + ' (situs)'), ...badSvc.map(s => s.name), ...(d.other_failed || [])].join(', '))}</small></div>`
+                : `<i class="fa-solid fa-circle-check"></i><div><strong>Semua normal</strong><small>${d.services.length} layanan berjalan · ${d.sites.length} situs bisa dibuka</small></div>`;
+            renderSystem(d.system);
+            renderSites(d.sites);
+            renderServices(d.services, d.other_failed);
+            const time = new Date(d.checked_at * 1000).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            summary.textContent = `${d.system.hostname || 'Server'} · diperiksa ${time}`;
+        }
+
+        async function load(force) {
+            if (busy) return;
+            busy = true;
+            panel.classList.add('is-loading');
+            try {
+                render(await api('/api/server/status' + (force ? '?refresh=1' : '')));
+            } catch (e) {
+                banner.hidden = false;
+                banner.className = 'sv-banner bad';
+                banner.innerHTML = `<i class="fa-solid fa-plug-circle-xmark"></i><div><strong>Server tidak bisa dihubungi</strong><small>${esc(e.message)}</small></div>`;
+            } finally {
+                busy = false;
+                panel.classList.remove('is-loading');
+            }
+        }
+
+        document.getElementById('btn-server-refresh')?.addEventListener('click', () => load(true));
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) clearInterval(timer);
+            else if (timer) { ServerStatus.show(); }
+        });
+
+        return {
+            show() {
+                load(false);
+                clearInterval(timer);
+                timer = setInterval(() => load(false), 30000);
+            },
+            hide() { clearInterval(timer); timer = null; }
         };
     })();
 
