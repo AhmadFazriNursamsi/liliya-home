@@ -2385,7 +2385,8 @@ const BudiHome = (() => {
         const sysBox = document.getElementById('server-system');
         const sitesBox = document.getElementById('server-sites');
         const svcBox = document.getElementById('server-services');
-        let timer = null, busy = false;
+        const reportBox = document.getElementById('server-report');
+        let timer = null, busy = false, reportBusy = false;
 
         function dur(sec) {
             if (sec == null) return '';
@@ -2494,6 +2495,58 @@ const BudiHome = (() => {
             summary.textContent = `${d.system.hostname || 'Server'} · diperiksa ${time}`;
         }
 
+        const num = n => Number(n || 0).toLocaleString('id-ID');
+        const dayName = iso => new Date(iso + 'T12:00:00').toLocaleDateString('id-ID', { weekday: 'short' });
+        const ICON = { ok: 'fa-circle-check', warn: 'fa-circle-exclamation', bad: 'fa-circle-xmark' };
+
+        function renderReport(r) {
+            const max = Math.max(1, ...r.sites.flatMap(s => (s.visits && s.visits.daily) || [0]));
+            const started = r.log_since && r.log_since > r.days[0]
+                ? `<div class="rt-note"><i class="fa-solid fa-circle-info"></i> Penghitungan kunjungan baru dimulai ${new Date(r.log_since + 'T12:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'long' })}.</div>` : '';
+            const notReady = !r.log_ready
+                ? '<div class="rt-note"><i class="fa-solid fa-circle-info"></i> Pencatatan kunjungan per situs belum aktif di nginx.</div>' : '';
+            reportBox.innerHTML = notReady + started + r.sites.map((s, i) => {
+                const v = s.visits || { visitors: 0, views: 0, daily: [], pages: [], sources: [], bots: 0, googlebot: 0 };
+                const seo = s.seo || {};
+                const score = seo.score ?? null;
+                const cls = score == null ? '' : score >= 85 ? 'ok' : score >= 65 ? 'warn' : 'bad';
+                const bars = (v.daily || []).map((n, j) => `<span class="sv-bar" title="${esc(dayName(r.days[j]))}: ${n} pengunjung">
+                    <i style="height:${Math.round(n / max * 100)}%"></i><b>${esc(dayName(r.days[j]).slice(0, 2))}</b></span>`).join('');
+                const fixes = (seo.checks || []).filter(c => c.status !== 'ok');
+                const checks = (seo.checks || []).slice().sort((a, b) => (a.status === 'ok') - (b.status === 'ok'))
+                    .map(c => `<li class="${c.status}"><i class="fa-solid ${ICON[c.status]}"></i><span><strong>${esc(c.label)}</strong><small>${esc(c.detail)}</small></span></li>`).join('');
+                const extra = [];
+                if (v.pages.length) extra.push(`<div><small>Halaman teratas</small>${v.pages.map(([p, n]) => `<span class="rt-tag mono">${esc(p)} · ${n}</span>`).join('')}</div>`);
+                if (v.sources.length) extra.push(`<div><small>Datang dari</small>${v.sources.map(([p, n]) => `<span class="rt-tag">${esc(p)} · ${n}</span>`).join('')}</div>`);
+                extra.push(`<div><small>Mesin pencari &amp; bot</small><span class="rt-tag">Googlebot ${num(v.googlebot)}x</span><span class="rt-tag">bot lain ${num(v.bots - v.googlebot)}x</span></div>`);
+                return `<div class="sv-report">
+                    <div class="sv-rhead">
+                        <span class="radio-rank">${i + 1}</span>
+                        <span class="rt-info"><strong>${esc(s.name)}</strong>
+                            <small><b>${num(v.visitors)}</b> pengunjung · ${num(v.views)} halaman dilihat</small></span>
+                        <span class="sv-score ${cls}" title="Skor SEO">${score == null ? '-' : score}<small>SEO</small></span>
+                    </div>
+                    <div class="sv-bars">${bars}</div>
+                    <div class="sv-extra">${extra.join('')}</div>
+                    ${seo.error ? `<div class="sv-note-bad">${esc(seo.error)}</div>` : `
+                    <details class="sv-seo"><summary>${fixes.length ? `${fixes.length} saran perbaikan SEO` : 'SEO sudah baik'} <i class="fa-solid fa-chevron-down"></i></summary>
+                        <ul>${checks}</ul></details>`}
+                </div>`;
+            }).join('');
+        }
+
+        async function loadReport(force) {
+            if (reportBusy) return;
+            reportBusy = true;
+            try {
+                renderReport(await api('/api/server/sites' + (force ? '?refresh=1' : '')));
+            } catch (e) {
+                reportBox.innerHTML = `<div class="rt-note"><i class="fa-solid fa-triangle-exclamation"></i> Gagal memuat: ${esc(e.message)}</div>`;
+            } finally {
+                reportBusy = false;
+            }
+        }
+
         async function load(force) {
             if (busy) return;
             busy = true;
@@ -2510,7 +2563,7 @@ const BudiHome = (() => {
             }
         }
 
-        document.getElementById('btn-server-refresh')?.addEventListener('click', () => load(true));
+        document.getElementById('btn-server-refresh')?.addEventListener('click', () => { load(true); loadReport(true); });
         document.addEventListener('visibilitychange', () => {
             if (document.hidden) clearInterval(timer);
             else if (timer) { ServerStatus.show(); }
@@ -2519,6 +2572,7 @@ const BudiHome = (() => {
         return {
             show() {
                 load(false);
+                loadReport(false);
                 clearInterval(timer);
                 timer = setInterval(() => load(false), 30000);
             },

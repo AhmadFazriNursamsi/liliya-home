@@ -8,6 +8,9 @@ server_status:
   sites:               # url publik (lewat Cloudflare) + port lokal (nginx/aiohttp) untuk diagnosis
     - {name: OmTep, url: https://laravelia.my.id, local: http://127.0.0.1:8090}
 
+`hosts` = nama domain di log nginx untuk menghitung kunjungan & SEO (core/site_report.py); situs tanpa hosts
+(Liliya sendiri) tidak dihitung.
+
 Situs dianggap hidup bila menjawab dengan kode < 500 (302 ke halaman login juga hidup).
 Bila situs publik mati tapi port lokal hidup, berarti masalahnya di tunnel/Cloudflare, bukan di situsnya.
 """
@@ -19,6 +22,8 @@ import time
 
 import aiohttp
 from aiohttp import web
+
+from core.site_report import SiteReport
 
 DEFAULT_SERVICES = [
     {"unit": "stb-assistant", "name": "Liliya", "desc": "Asisten, dashboard & APK"},
@@ -33,9 +38,12 @@ DEFAULT_SERVICES = [
 
 DEFAULT_SITES = [
     {"name": "Liliya", "url": "https://smarthome.laravelia.my.id", "local": "http://127.0.0.1:8080/login"},
-    {"name": "OmTep", "url": "https://laravelia.my.id", "local": "http://127.0.0.1:8090"},
-    {"name": "Portofolio", "url": "https://fazri.online", "local": "http://127.0.0.1:8091"},
-    {"name": "Saprizal", "url": "https://saprizal.laravelia.my.id", "local": "http://127.0.0.1:8092"},
+    {"name": "OmTep", "url": "https://laravelia.my.id", "local": "http://127.0.0.1:8090",
+     "hosts": ["laravelia.my.id", "www.laravelia.my.id"]},
+    {"name": "Portofolio", "url": "https://fazri.online", "local": "http://127.0.0.1:8091",
+     "hosts": ["fazri.online", "www.fazri.online"]},
+    {"name": "Saprizal", "url": "https://saprizal.laravelia.my.id", "local": "http://127.0.0.1:8092",
+     "hosts": ["saprizal.laravelia.my.id"]},
 ]
 
 SITE_TIMEOUT = 8
@@ -162,9 +170,11 @@ class ServerStatusManager:
         self._cache = None
         self._cached_at = 0
         self._lock = asyncio.Lock()
+        self.report = SiteReport(self.sites)
 
     def register_routes(self, app: web.Application):
         app.router.add_get("/api/server/status", self.handle_status)
+        app.router.add_get("/api/server/sites", self.handle_sites)
 
     async def _services(self):
         try:
@@ -222,3 +232,7 @@ class ServerStatusManager:
     async def handle_status(self, request):
         force = request.query.get("refresh") == "1"
         return web.json_response(await self.status(force))
+
+    async def handle_sites(self, request):
+        """Kunjungan 7 hari (log nginx) + skor SEO tiap situs. SEO di-cache 6 jam, ?refresh=1 memeriksa ulang."""
+        return web.json_response(await self.report.report(request.query.get("refresh") == "1"))
