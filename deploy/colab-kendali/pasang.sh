@@ -8,7 +8,7 @@ export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l NEEDRESTART_SUSPEND=1  
 IPTS=$(tailscale ip -4 | head -1)
 
 apt-get install -y -qq --no-install-recommends tigervnc-standalone-server tigervnc-tools openbox novnc websockify \
-  xauth dbus-x11 fonts-liberation xdg-utils >/dev/null
+  wmctrl xauth dbus-x11 fonts-liberation xdg-utils >/dev/null
 if ! command -v google-chrome-stable >/dev/null; then
   curl -fsSL -o /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
   apt-get install -y -qq --no-install-recommends /tmp/chrome.deb >/dev/null; rm -f /tmp/chrome.deb
