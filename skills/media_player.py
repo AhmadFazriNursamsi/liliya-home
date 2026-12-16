@@ -54,7 +54,7 @@ class MediaPlayerSkill:
                 "--really-quiet",
                 "--ao=alsa",
                 f"--audio-device=alsa/{target_dev}",
-                "--volume=50",
+                "--volume=70",
                 "--user-agent=Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Mobile Safari/537.36",
                 file_or_url
             ]
@@ -64,7 +64,7 @@ class MediaPlayerSkill:
                 "-nodisp",
                 "-autoexit",
                 "-loglevel", "quiet",
-                "-volume", "50",
+                "-volume", "70",
                 "-user_agent", "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Mobile Safari/537.36",
                 file_or_url
             ]
