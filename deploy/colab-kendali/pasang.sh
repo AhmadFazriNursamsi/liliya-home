@@ -27,7 +27,7 @@ KUID=$(id -u colab)
 cat > /usr/local/bin/colab-chrome <<'E'
 #!/bin/bash
 export DISPLAY=:7
-exec /usr/bin/google-chrome-stable --user-data-dir=/home/colab/profil --no-first-run --no-default-browser-check \
+exec /usr/bin/google-chrome-stable --user-data-dir=/home/colab/profil --no-first-run --no-default-browser-check --hide-crash-restore-bubble \
   --password-store=basic --disable-gpu --disk-cache-size=104857600 --renderer-process-limit=2 --disable-extensions \
   --disable-background-networking --disable-sync --mute-audio --window-position=0,0 --window-size=1100,760 "$@"
 E
