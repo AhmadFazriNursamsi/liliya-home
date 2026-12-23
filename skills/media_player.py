@@ -68,12 +68,14 @@ class MediaPlayerSkill:
         if shutil.which("mpv"):
             output = ["--ao=pulse", f"--audio-device=pulse/{pulse_sink}"] if pulse_sink else \
                      ["--ao=alsa", f"--audio-device=alsa/{target_dev}"]
+            # Speaker Bluetooth diatur volumenya sendiri; 70 (skala kubik mpv, ~-9 dB) terlalu pelan di sana.
+            volume = 100 if pulse_sink else 70
             return [
                 "mpv",
                 "--no-video",
                 "--really-quiet",
                 *output,
-                "--volume=70",
+                f"--volume={volume}",
                 "--user-agent=Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Mobile Safari/537.36",
                 file_or_url
             ]
