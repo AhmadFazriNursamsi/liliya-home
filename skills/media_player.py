@@ -1,5 +1,6 @@
 import glob
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -17,6 +18,16 @@ RADIO_STATIONS = {
 }
 
 
+PLAYER_CHECK_S = 5  # pemutar yang mati sebelum ini dianggap gagal (link kedaluwarsa, 403, dsb.)
+_URL_RE = re.compile(r"https?://\S+")
+
+
+def _find_url(text: str) -> str | None:
+    """Link di dalam permintaan (mis. 'putar ini https://youtu.be/...'), untuk diputar langsung."""
+    m = _URL_RE.search(text or "")
+    return m.group(0).rstrip(".,)") if m else None
+
+
 def _last_error(stderr) -> str:
     """Baris ERROR/terakhir dari keluaran yt-dlp, agar kegagalan terlihat di log."""
     lines = [l for l in (stderr or "").splitlines() if l.strip()]
@@ -31,6 +42,8 @@ class MediaPlayerSkill:
         self.current_title = ""
         self.is_paused = False
         self.lock = threading.Lock()
+        self._request_id = 0  # naik tiap lagu baru/stop; pencarian lama tidak boleh memutar
+        self._status = {"state": "idle", "since": 0.0}
         self.cache_dir = "/tmp/stb_assistant_music"
         os.makedirs(self.cache_dir, exist_ok=True)
 
@@ -113,6 +126,8 @@ class MediaPlayerSkill:
 
     def stop_music(self) -> str:
         with self.lock:
+            self._request_id += 1
+            self._set_status("idle")
             self.is_paused = False
             if self.current_process:
                 try:
@@ -177,6 +192,7 @@ class MediaPlayerSkill:
                 self.is_paused = False
                 proc, where = self._start_player(stream_url, music=True)
                 self.current_process = proc
+                self._set_status("diputar", title=title, where=where)
                 print(f"[MediaPlayer] 📻 Sedang Memutar Radio di {where}: {title}")
                 if self.event_bridge:
                     self.event_bridge.broadcast_now_playing(f"📻 {title}")
@@ -193,84 +209,159 @@ class MediaPlayerSkill:
         threading.Thread(target=_play, daemon=True).start()
 
     def play_youtube(self, query: str) -> str:
+        """Cari dan putar lagu/musik dari YouTube. Isi query dengan judul lagu dan/atau penyanyi,
+        atau link YouTube apa adanya bila pengguna memberikan link. Pencarian berjalan di latar
+        belakang beberapa detik; cek hasilnya dengan get_now_playing."""
         self.stop_music()
-        search_query = query.strip()
-        if not any(w in search_query.lower() for w in ["lagu", "song", "dan", "official", "audio"]):
-            search_query += " audio"
-            
-        title_display = query.title()
-        self.current_title = title_display
+        query = (query or "").strip()
+        link = _find_url(query)
+        if link:
+            target, title_display = link, "lagu dari link YouTube"
+        else:
+            target = query
+            if not any(w in target.lower() for w in ["lagu", "song", "dan", "official", "audio"]):
+                target += " audio"
+            target = f"ytsearch1:{target}"
+            title_display = query.title()
+
+        with self.lock:
+            self._request_id += 1
+            req = self._request_id
+            self.current_title = title_display
+            self._set_status("mencari", query=query, title=title_display)
         if self.event_bridge:
             self.event_bridge.broadcast_now_playing(f"⏳ Memuat: {title_display}...")
-            
-        print(f"[MediaPlayer] 🔍 Mencari lagu YouTube untuk Speaker STB: '{search_query}'")
+        print(f"[MediaPlayer] 🔍 Mencari lagu YouTube: '{target}'")
 
-        def _fetch_and_play():
-            try:
-                yt_bin = shutil.which("yt-dlp") or "/usr/local/bin/yt-dlp" or "yt-dlp"
-                
-                # 1. Ekstraksi URL streaming langsung. Klien dipilih otomatis oleh yt-dlp: memaksa
-                #    player_client=android,mweb (Des 2026) hanya menghasilkan gambar tanpa runtime JavaScript.
-                stream_cmd = [
-                    yt_bin,
-                    "--no-check-certificates",
-                    "--geo-bypass",
-                    "-f", "ba/b",
-                    "-g",
-                    f"ytsearch1:{search_query}"
-                ]
-                res_url = subprocess.run(stream_cmd, capture_output=True, text=True, timeout=20)
-                stream_url = res_url.stdout.strip().splitlines()[0] if (res_url and res_url.stdout) else ""
-                if not stream_url:
-                    print(f"[MediaPlayer] ⚠️ URL stream gagal: {_last_error(res_url.stderr)}")
+        threading.Thread(target=self._fetch_and_play_youtube, args=(req, target, title_display, query),
+                         daemon=True).start()
+        if link:
+            return "Sebentar, saya putarkan lagu dari link YouTube tersebut."
+        return f"Sebentar, saya carikan lagu {query}."
 
-                # 2. Tunggu sampai suara respon BUDI (TTS aplay) selesai membaca di speaker STB
-                self._wait_for_tts_finish()
-                auto_unmute_hardware_audio()
+    def _still_current(self, req: int) -> bool:
+        return self._request_id == req
 
-                if stream_url:
-                    with self.lock:
-                        self.is_paused = False
-                        self.current_process, where = self._start_player(stream_url, music=True)
-                        print(f"[MediaPlayer] ▶️ Memutar Lagu di {where}: {title_display}")
-                        if self.event_bridge:
-                            self.event_bridge.broadcast_now_playing(f"🎵 {title_display}")
-                        return
+    def _launch_and_check(self, req: int, source: str, title: str) -> bool:
+        """Jalankan pemutar; True bila masih berjalan setelah beberapa detik pertama."""
+        with self.lock:
+            if not self._still_current(req):
+                return True  # sudah diganti/dihentikan; jangan dianggap gagal
+            self.is_paused = False
+            proc, where = self._start_player(source, music=True)
+            self.current_process = proc
+            self.current_title = title
+            self._set_status("diputar", query=self._status.get("query", ""), title=title, where=where)
+        print(f"[MediaPlayer] ▶️ Memutar Lagu di {where}: {title}")
+        if self.event_bridge:
+            self.event_bridge.broadcast_now_playing(f"🎵 {title}")
+        try:
+            proc.wait(timeout=PLAYER_CHECK_S)
+        except subprocess.TimeoutExpired:
+            threading.Thread(target=self._clear_when_done, args=(req, proc, title), daemon=True).start()
+            return True
+        if not self._still_current(req):
+            return True
+        print(f"[MediaPlayer] ⚠️ Pemutar berhenti dalam {PLAYER_CHECK_S} dtk (kode {proc.returncode}): {title}")
+        return False
 
-                # 3. Fallback: Download cepat ke /tmp dan putar file lokal (100% tahan banting)
-                print(f"[MediaPlayer] ⬇️ Mengunduh audio fallback untuk '{title_display}'...")
-                dl_file = os.path.join(self.cache_dir, "current_song.opus")
-                if os.path.exists(dl_file):
-                    try: os.remove(dl_file)
-                    except: pass
-
-                dl_cmd = [
-                    yt_bin,
-                    "--no-check-certificates",
-                    "--geo-bypass",
-                    "-f", "ba/b",
-                    "-o", dl_file,
-                    f"ytsearch1:{search_query}"
-                ]
-                res_dl = subprocess.run(dl_cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, timeout=25)
-
-                if os.path.exists(dl_file):
-                    with self.lock:
-                        self.is_paused = False
-                        self.current_process, where = self._start_player(dl_file, music=True)
-                        print(f"[MediaPlayer] ▶️ Memutar Audio Lokal di {where}: {title_display}")
-                        if self.event_bridge:
-                            self.event_bridge.broadcast_now_playing(f"🎵 {title_display}")
-                        return
-                print(f"[MediaPlayer] ❌ Lagu '{title_display}' gagal diunduh: {_last_error(res_dl.stderr)}")
+    def _clear_when_done(self, req: int, proc: subprocess.Popen, title: str):
+        """Lagu selesai/berhenti: kosongkan status "sedang diputar"."""
+        proc.wait()
+        with self.lock:
+            if self._still_current(req) and self.current_process is proc:
+                self.current_process = None
+                self.current_title = ""
+                self._set_status("selesai", title=title)
+                print(f"[MediaPlayer] ⏹️ Lagu selesai: {title}")
                 if self.event_bridge:
                     self.event_bridge.broadcast_now_playing("")
 
-            except Exception as e:
-                print(f"[MediaPlayer Error] {e}")
+    def _fetch_and_play_youtube(self, req: int, target: str, title: str, query: str):
+        yt_bin = shutil.which("yt-dlp") or "/usr/local/bin/yt-dlp"
+        base = [yt_bin, "--no-check-certificates", "--geo-bypass", "--no-playlist", "-f", "ba/b"]
+        error = ""
+        try:
+            # 1. Judul asli + URL stream langsung. Klien dipilih otomatis oleh yt-dlp: memaksa
+            #    player_client=android,mweb (Des 2026) hanya menghasilkan gambar tanpa runtime JavaScript.
+            res = subprocess.run(base + ["--print", "title", "--print", "urls", target],
+                                 capture_output=True, text=True, timeout=25)
+            lines = [l.strip() for l in (res.stdout or "").splitlines() if l.strip()]
+            urls = [l for l in lines if l.startswith("http")]
+            names = [l for l in lines if not l.startswith("http")]
+            if names:
+                title = names[0]
+            if not urls:
+                error = _last_error(res.stderr)
+                print(f"[MediaPlayer] ⚠️ URL stream gagal: {error}")
 
-        threading.Thread(target=_fetch_and_play, daemon=True).start()
-        return f"Baik, memutar {query} untuk Anda."
+            # 2. Tunggu sampai suara respon BUDI selesai dibacakan
+            self._wait_for_tts_finish()
+            if not self._still_current(req):
+                return
+            auto_unmute_hardware_audio()
+            if urls and self._launch_and_check(req, urls[0], title):
+                return
+
+            # 3. Cadangan: unduh dulu lalu putar file lokal
+            if not self._still_current(req):
+                return
+            with self.lock:
+                self._set_status("mencari", query=query, title=title)
+            print(f"[MediaPlayer] ⬇️ Mengunduh audio cadangan untuk '{title}'...")
+            dl_file = os.path.join(self.cache_dir, "current_song.opus")
+            try:
+                os.remove(dl_file)
+            except OSError:
+                pass
+            res_dl = subprocess.run(base + ["-o", dl_file, target], stdout=subprocess.DEVNULL,
+                                    stderr=subprocess.PIPE, text=True, timeout=60)
+            if os.path.exists(dl_file) and self._still_current(req):
+                if self._launch_and_check(req, dl_file, title):
+                    return
+                error = "pemutar berhenti sendiri"
+            else:
+                error = _last_error(res_dl.stderr)
+        except Exception as e:
+            error = str(e)
+            print(f"[MediaPlayer Error] {e}")
+
+        if not self._still_current(req):
+            return
+        print(f"[MediaPlayer] ❌ Lagu '{title}' gagal diputar: {error}")
+        with self.lock:
+            self.current_process = None
+            self.current_title = ""
+            self._set_status("gagal", query=query, title=title, error=error)
+        msg = f"Maaf, lagu {query or title} tidak berhasil saya putar. Coba sebutkan judul dan penyanyinya."
+        if self.event_bridge:
+            self.event_bridge.broadcast_now_playing("")
+            self.event_bridge.broadcast_assistant_reply(msg)
+            tts = getattr(self.event_bridge, "tts", None)
+            if tts:
+                tts.speak(msg)
+
+    def get_now_playing(self) -> str:
+        """Cek status pemutar musik/radio: sedang mencari lagu, sedang memutar (judul & speaker),
+        dijeda, atau gagal. Gunakan saat pengguna bertanya lagu apa yang diputar, atau mengeluh
+        lagu belum/tidak bunyi."""
+        with self.lock:
+            st = dict(self._status)
+            running = self.current_process is not None and self.current_process.poll() is None
+            paused = self.is_paused
+            title = self.current_title
+        age = int(time.monotonic() - st.get("since", 0))
+        if st.get("state") == "mencari":
+            return f"Masih mencari lagu '{st.get('query') or st.get('title')}' di YouTube (sudah {age} detik), belum mulai bunyi."
+        if running:
+            where = st.get("where") or "speaker"
+            return f"Sedang {'dijeda' if paused else 'memutar'}: {title} di {where}."
+        if st.get("state") == "gagal" and age < 600:
+            return f"Lagu '{st.get('query') or st.get('title')}' gagal diputar {age} detik lalu ({st.get('error') or 'tanpa alasan'})."
+        return "Tidak ada musik atau radio yang sedang diputar."
+
+    def _set_status(self, state: str, **info):
+        self._status = {"state": state, "since": time.monotonic(), **info}
 
     def play_file(self, file_path: str, title: str = "Audio") -> str:
         """Memutar file audio lokal (misal: adzan, nada alarm, file musik lokal)."""

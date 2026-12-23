@@ -122,7 +122,8 @@ class GeminiBrain:
             tools.extend([
                 self.media_player.play_youtube,
                 self.media_player.stop_music,
-                self.media_player.play_radio
+                self.media_player.play_radio,
+                self.media_player.get_now_playing
             ])
         if self.weather:
             tools.append(self.weather.get_weather)
