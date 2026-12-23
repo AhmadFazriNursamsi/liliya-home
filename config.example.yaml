@@ -12,6 +12,9 @@ gemini:
   
   # Model utama berkuota fresh, responsif, dan stabil: gemini-3.1-flash-lite
   model_name: "gemini-3.1-flash-lite"
+  # Ingatan percakapan: simpan N percakapan terakhir, kosongkan setelah tidak dipakai sekian menit
+  history_turns: 10
+  history_idle_minutes: 10
   fallback_models:
     - "gemini-3.5-flash"
     - "gemini-3.6-flash"

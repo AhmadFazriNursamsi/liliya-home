@@ -1,5 +1,6 @@
 import os
 import re
+import time
 from typing import Optional
 from google import genai
 from google.genai import types
@@ -25,6 +26,11 @@ class GeminiBrain:
         # Isi angka di config (gemini.thinking_budget) bila butuh penalaran lebih, atau null untuk default model.
         self.thinking_budget = self.gemini_config.get("thinking_budget", 0)
         self._no_thinking_config = set()  # model yang menolak pengaturan thinking
+        # Ingatan bergulir: simpan N percakapan terakhir (buang yang tertua satu per satu),
+        # kosongkan bila Budi tidak dipakai selama history_idle_minutes.
+        self.history_turns = int(self.gemini_config.get("history_turns", 10))
+        self.history_idle_seconds = float(self.gemini_config.get("history_idle_minutes", 10)) * 60
+        self._last_activity = 0.0
         
         # Usage metrics tracker
         self.total_tokens_used = 0
@@ -97,7 +103,7 @@ class GeminiBrain:
         self.current_key = self.valid_keys[self.key_index]
         self.client = genai.Client(api_key=self.current_key)
         try:
-            self.chat = self._create_chat_session(self.active_model)
+            self.chat = self._create_chat_session(self.active_model, self._current_history())
         except Exception:
             pass
             
@@ -145,13 +151,37 @@ class GeminiBrain:
             ])
         return tools
 
-    def _create_chat_session(self, model_name: str):
+    def _current_history(self) -> list:
+        """Riwayat percakapan yang sedang berjalan (kosong bila belum ada)."""
+        try:
+            return list(self.chat.get_history()) if self.chat else []
+        except Exception:
+            return []
+
+    @staticmethod
+    def _is_user_turn(content) -> bool:
+        """Awal satu percakapan: pesan pengguna berisi teks (bukan hasil pemanggilan alat)."""
+        if getattr(content, "role", None) != "user":
+            return False
+        parts = getattr(content, "parts", None) or []
+        return any(getattr(p, "text", None) for p in parts) and \
+            not any(getattr(p, "function_response", None) for p in parts)
+
+    def _trim_history(self, history: list) -> list:
+        """Sisakan history_turns percakapan terakhir; potong hanya di awal pesan pengguna."""
+        starts = [i for i, c in enumerate(history) if self._is_user_turn(c)]
+        if len(starts) <= self.history_turns:
+            return history
+        return history[starts[-self.history_turns]:]
+
+    def _create_chat_session(self, model_name: str, history: Optional[list] = None):
         tools = self._build_tools()
         extra = {}
         if self.thinking_budget is not None and model_name not in self._no_thinking_config:
             extra["thinking_config"] = types.ThinkingConfig(thinking_budget=int(self.thinking_budget))
         return self.client.chats.create(
             model=model_name,
+            history=self._trim_history(history) if history else None,
             config=types.GenerateContentConfig(
                 system_instruction=self.system_prompt,
                 tools=tools,
@@ -244,30 +274,49 @@ class GeminiBrain:
 
         models_to_try = [self.active_model] + [m for m in STABLE_MODELS if m != self.active_model]
 
+        # Lama tidak dipakai: mulai percakapan baru supaya topik lama tidak mengacaukan.
+        now = time.monotonic()
+        history = self._current_history()
+        if history and now - self._last_activity > self.history_idle_seconds:
+            print(f"[GeminiBrain] 🧹 Ingatan dikosongkan (tidak dipakai > {self.history_idle_seconds / 60:.0f} menit)")
+            history = []
+            self.chat = None
+        retried_fresh = False
+
         for mdl in models_to_try:
             for _ in range(len(self.valid_keys)):
                 try:
                     if not self.chat or self.active_model != mdl:
-                        self.chat = self._create_chat_session(mdl)
+                        self.chat = self._create_chat_session(mdl, history)
                         self.active_model = mdl
                     else:
-                        try:
-                            if hasattr(self.chat, "get_history") and len(self.chat.get_history()) > 6:
-                                self.chat = self._create_chat_session(mdl)
-                        except Exception:
-                            pass
+                        current = self._current_history()
+                        trimmed = self._trim_history(current)
+                        if len(trimmed) < len(current):
+                            self.chat = self._create_chat_session(mdl, trimmed)
 
                     response = self.chat.send_message(text)
                     self._track_usage(response)
+                    self._last_activity = time.monotonic()
                     clean_ans = self._sanitize_output(response.text)
                     return text, clean_ans
                 except Exception as e:
                     err_str = str(e)
                     print(f"[GeminiBrain on {mdl}] {err_str}")
+                    if self.chat:
+                        # Riwayat bisa berisi pesan yang baru gagal terkirim; ambil yang tercatat saja.
+                        history = self._current_history()
 
                     if "thinking" in err_str.lower() and mdl not in self._no_thinking_config:
                         # Model ini tidak mendukung pengaturan thinking: ulangi tanpa pengaturan tersebut
                         self._no_thinking_config.add(mdl)
+                        self.chat = None
+                        continue
+                    if history and not retried_fresh and ("400" in err_str or "INVALID_ARGUMENT" in err_str):
+                        # Riwayat ditolak model (mis. setelah ganti model): ulangi sekali tanpa riwayat
+                        print("[GeminiBrain] 🧹 Riwayat ditolak model, mencoba lagi tanpa riwayat")
+                        retried_fresh = True
+                        history = []
                         self.chat = None
                         continue
                     if "429" in err_str or "RESOURCE_EXHAUSTED" in err_str or "quota" in err_str.lower():
