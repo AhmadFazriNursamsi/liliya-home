@@ -79,6 +79,8 @@ skills:
   # Bila sink ini sedang tidak tersambung, musik kembali ke speaker STB. Adzan & suara asisten
   # selalu di speaker STB.
   # music_output: "bluez_output.XX_XX_XX_XX_XX_XX.1"
+  # Penguat musik di speaker Bluetooth (dB, dengan limiter agar tidak pecah); 0 = mati
+  # music_gain_db: 6
 
 lamp_schedule:
   # Jadwal harian lampu (ID perangkat seperti di database Liliya). state: on / off

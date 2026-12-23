@@ -83,6 +83,11 @@ class MediaPlayerSkill:
                      ["--ao=alsa", f"--audio-device=alsa/{target_dev}"]
             # Speaker Bluetooth diatur volumenya sendiri; 70 (skala kubik mpv, ~-9 dB) terlalu pelan di sana.
             volume = 100 if pulse_sink else 70
+            if pulse_sink:
+                # Masih kurang keras di speaker BT: kuatkan (skills.music_gain_db), limiter cegah suara pecah
+                gain = float(self.config.get("music_gain_db", 6))
+                if gain > 0:
+                    output.append(f"--af=lavfi=[volume={gain:g}dB,alimiter=limit=0.9:level=disabled]")
             return [
                 "mpv",
                 "--no-video",

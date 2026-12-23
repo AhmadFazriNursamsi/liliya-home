@@ -25,6 +25,7 @@ class TTSEngine:
         self.eleven = ElevenLabsTTS(config, self.base_dir)
         # Speaker musik (Bluetooth); suara Budi hanya ke sana saat mode pamer (lihat voice_sink)
         self.music_output = (config.get("skills", {}).get("music_output") or "").strip() or None
+        self.music_gain_db = float(config.get("skills", {}).get("music_gain_db", 6))
 
         # Pastikan DAC hardware selalu terbuka dan unmuted sejak inisialisasi
         auto_unmute_hardware_audio()
@@ -46,20 +47,22 @@ class TTSEngine:
     def _play_to_music_sink(self, file_path: str) -> bool:
         """Mode pamer: putar suara Budi ke speaker musik (Bluetooth). False = pakai speaker STB.
 
-        paplay (proses bernama *aplay*, jadi MediaPlayer tetap menunggu suara ini selesai) dengan
-        --volume=45875 = 70% skala kubik Pulse (≈ -9 dB), sama dengan mpv --volume=70 pemutar
-        musik, supaya Budi & radio sama keras.
+        paplay (proses bernama *aplay*, jadi MediaPlayer tetap menunggu suara ini selesai) pada
+        volume penuh, dengan penguat + limiter yang sama seperti musik (skills.music_gain_db),
+        supaya Budi & musik sama keras tanpa suara pecah.
         """
         sink = voice_sink(self.music_output)
         if not sink or not (shutil.which("ffmpeg") and shutil.which("paplay")):
             return False
         wav_tmp = file_path + ".bt.wav"
         try:
-            subprocess.run(["ffmpeg", "-y", "-i", file_path, "-ar", "44100", "-ac", "2", wav_tmp],
+            gain = self.music_gain_db
+            af = ["-af", f"volume={gain:g}dB,alimiter=limit=0.9:level=disabled"] if gain > 0 else []
+            subprocess.run(["ffmpeg", "-y", "-i", file_path, *af, "-ar", "44100", "-ac", "2", wav_tmp],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             if not os.path.exists(wav_tmp):
                 return False
-            res = subprocess.run(["paplay", f"--device={sink}", "--volume=45875", wav_tmp],
+            res = subprocess.run(["paplay", f"--device={sink}", wav_tmp],
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=pulse_env())
             return res.returncode == 0
         except Exception as e:
