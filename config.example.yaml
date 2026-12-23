@@ -72,6 +72,10 @@ skills:
   default_city: "Jakarta"
   default_volume: 80
   media_player: "mpv"
+  # Speaker khusus musik & radio (sink PipeWire, mis. speaker Bluetooth). Kosong = speaker STB.
+  # Bila sink ini sedang tidak tersambung, musik kembali ke speaker STB. Adzan & suara asisten
+  # selalu di speaker STB.
+  # music_output: "bluez_output.XX_XX_XX_XX_XX_XX.1"
 
 lamp_schedule:
   # Jadwal harian lampu (ID perangkat seperti di database Liliya). state: on / off

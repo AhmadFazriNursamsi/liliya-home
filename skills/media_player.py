@@ -45,15 +45,51 @@ class MediaPlayerSkill:
             time.sleep(0.15)
         time.sleep(0.3)
 
-    def _get_player_cmd(self, file_or_url: str) -> list[str]:
+    def _music_sink(self) -> str | None:
+        """Sink PipeWire untuk musik & radio (`skills.music_output`, mis. speaker Bluetooth).
+
+        None bila tidak diatur atau sink itu sedang tidak ada (speaker BT putus / dipakai HP),
+        sehingga musik kembali ke speaker STB.
+        """
+        sink = (self.config.get("music_output") or "").strip()
+        if not sink or not shutil.which("pactl"):
+            return None
+        try:
+            res = subprocess.run(["pactl", "list", "short", "sinks"], capture_output=True,
+                                 text=True, timeout=5, env=self._pulse_env())
+            if any(line.split("\t")[1:2] == [sink] for line in res.stdout.splitlines()):
+                return sink
+        except Exception as e:
+            print(f"[MediaPlayer Warning] Gagal cek speaker musik: {e}")
+        return None
+
+    @staticmethod
+    def _pulse_env() -> dict:
+        """Layanan systemd tidak punya XDG_RUNTIME_DIR; arahkan klien Pulse ke PipeWire user ini."""
+        env = dict(os.environ)
+        runtime = env.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+        env.setdefault("XDG_RUNTIME_DIR", runtime)
+        env.setdefault("PULSE_SERVER", f"unix:{runtime}/pulse/native")
+        return env
+
+    def _start_player(self, file_or_url: str, music: bool = False) -> tuple[subprocess.Popen, str]:
+        """Jalankan pemutar. music=True (radio/YouTube) memakai `music_output` bila tersambung."""
+        sink = self._music_sink() if music else None
+        if sink and shutil.which("mpv"):
+            cmd = self._get_player_cmd(file_or_url, pulse_sink=sink)
+            return subprocess.Popen(cmd, env=self._pulse_env()), "Speaker Bluetooth"
+        return subprocess.Popen(self._get_player_cmd(file_or_url)), "Speaker STB"
+
+    def _get_player_cmd(self, file_or_url: str, pulse_sink: str | None = None) -> list[str]:
         target_dev = find_active_playback_device()
         if shutil.which("mpv"):
+            output = ["--ao=pulse", f"--audio-device=pulse/{pulse_sink}"] if pulse_sink else \
+                     ["--ao=alsa", f"--audio-device=alsa/{target_dev}"]
             return [
                 "mpv",
                 "--no-video",
                 "--really-quiet",
-                "--ao=alsa",
-                f"--audio-device=alsa/{target_dev}",
+                *output,
                 "--volume=70",
                 "--user-agent=Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Mobile Safari/537.36",
                 file_or_url
@@ -154,9 +190,9 @@ class MediaPlayerSkill:
                 if self.current_title != title:
                     return  # sudah diganti/dihentikan sebelum sempat diputar
                 self.is_paused = False
-                cmd = self._get_player_cmd(stream_url)
-                proc = self.current_process = subprocess.Popen(cmd)
-                print(f"[MediaPlayer] 📻 Sedang Memutar Radio di Speaker STB: {title}")
+                proc, where = self._start_player(stream_url, music=True)
+                self.current_process = proc
+                print(f"[MediaPlayer] 📻 Sedang Memutar Radio di {where}: {title}")
                 if self.event_bridge:
                     self.event_bridge.broadcast_now_playing(f"📻 {title}")
             # Siaran putus / gagal dibuka: kosongkan status "sedang diputar"
@@ -210,9 +246,8 @@ class MediaPlayerSkill:
                 if stream_url:
                     with self.lock:
                         self.is_paused = False
-                        cmd_play = self._get_player_cmd(stream_url)
-                        self.current_process = subprocess.Popen(cmd_play)
-                        print(f"[MediaPlayer] ▶️ Memutar Lagu di Speaker AV STB: {title_display}")
+                        self.current_process, where = self._start_player(stream_url, music=True)
+                        print(f"[MediaPlayer] ▶️ Memutar Lagu di {where}: {title_display}")
                         if self.event_bridge:
                             self.event_bridge.broadcast_now_playing(f"🎵 {title_display}")
                         return
@@ -237,9 +272,8 @@ class MediaPlayerSkill:
                 if os.path.exists(dl_file):
                     with self.lock:
                         self.is_paused = False
-                        cmd_play = self._get_player_cmd(dl_file)
-                        self.current_process = subprocess.Popen(cmd_play)
-                        print(f"[MediaPlayer] ▶️ Memutar Audio Lokal di Speaker STB: {title_display}")
+                        self.current_process, where = self._start_player(dl_file, music=True)
+                        print(f"[MediaPlayer] ▶️ Memutar Audio Lokal di {where}: {title_display}")
                         if self.event_bridge:
                             self.event_bridge.broadcast_now_playing(f"🎵 {title_display}")
                         return
