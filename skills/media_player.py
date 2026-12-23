@@ -5,7 +5,8 @@ import signal
 import subprocess
 import threading
 import time
-from core.audio_hw import find_active_playback_device, auto_unmute_hardware_audio
+from core.audio_hw import (find_active_playback_device, auto_unmute_hardware_audio,
+                           pulse_env, pulse_sink_available)
 
 RADIO_STATIONS = {
     "prambors": "https://stream.radiojar.com/7csmg90fuqruv",
@@ -52,32 +53,14 @@ class MediaPlayerSkill:
         sehingga musik kembali ke speaker STB.
         """
         sink = (self.config.get("music_output") or "").strip()
-        if not sink or not shutil.which("pactl"):
-            return None
-        try:
-            res = subprocess.run(["pactl", "list", "short", "sinks"], capture_output=True,
-                                 text=True, timeout=5, env=self._pulse_env())
-            if any(line.split("\t")[1:2] == [sink] for line in res.stdout.splitlines()):
-                return sink
-        except Exception as e:
-            print(f"[MediaPlayer Warning] Gagal cek speaker musik: {e}")
-        return None
-
-    @staticmethod
-    def _pulse_env() -> dict:
-        """Layanan systemd tidak punya XDG_RUNTIME_DIR; arahkan klien Pulse ke PipeWire user ini."""
-        env = dict(os.environ)
-        runtime = env.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
-        env.setdefault("XDG_RUNTIME_DIR", runtime)
-        env.setdefault("PULSE_SERVER", f"unix:{runtime}/pulse/native")
-        return env
+        return sink if pulse_sink_available(sink) else None
 
     def _start_player(self, file_or_url: str, music: bool = False) -> tuple[subprocess.Popen, str]:
         """Jalankan pemutar. music=True (radio/YouTube) memakai `music_output` bila tersambung."""
         sink = self._music_sink() if music else None
         if sink and shutil.which("mpv"):
             cmd = self._get_player_cmd(file_or_url, pulse_sink=sink)
-            return subprocess.Popen(cmd, env=self._pulse_env()), "Speaker Bluetooth"
+            return subprocess.Popen(cmd, env=pulse_env()), "Speaker Bluetooth"
         return subprocess.Popen(self._get_player_cmd(file_or_url)), "Speaker STB"
 
     def _get_player_cmd(self, file_or_url: str, pulse_sink: str | None = None) -> list[str]:

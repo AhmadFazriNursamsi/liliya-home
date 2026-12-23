@@ -6,7 +6,7 @@ import shutil
 import subprocess
 import tempfile
 import edge_tts
-from core.audio_hw import auto_unmute_hardware_audio, find_active_playback_device
+from core.audio_hw import auto_unmute_hardware_audio, find_active_playback_device, pulse_env, voice_sink
 from core.elevenlabs_tts import ElevenLabsTTS
 from core.remote_tts import BROKER, split_for_speech
 
@@ -23,6 +23,8 @@ class TTSEngine:
         self.custom_filler_dir = os.path.join(self.base_dir, "data", "voice", "fillers")
         # Suara utama Budi bila diaktifkan (tts.elevenlabs di config.yaml); Edge TTS jadi cadangan
         self.eleven = ElevenLabsTTS(config, self.base_dir)
+        # Speaker musik (Bluetooth); suara Budi hanya ke sana saat mode pamer (lihat voice_sink)
+        self.music_output = (config.get("skills", {}).get("music_output") or "").strip() or None
 
         # Pastikan DAC hardware selalu terbuka dan unmuted sejak inisialisasi
         auto_unmute_hardware_audio()
@@ -41,8 +43,37 @@ class TTSEngine:
                 except Exception:
                     pass
 
+    def _play_to_music_sink(self, file_path: str) -> bool:
+        """Mode pamer: putar suara Budi ke speaker musik (Bluetooth). False = pakai speaker STB.
+
+        paplay (proses bernama *aplay*, jadi MediaPlayer tetap menunggu suara ini selesai) dengan
+        gain 0,343 = sama dengan mpv --volume=70 pemutar musik, supaya Budi & radio sama keras.
+        """
+        sink = voice_sink(self.music_output)
+        if not sink or not (shutil.which("ffmpeg") and shutil.which("paplay")):
+            return False
+        wav_tmp = file_path + ".bt.wav"
+        try:
+            subprocess.run(["ffmpeg", "-y", "-i", file_path, "-ar", "44100", "-ac", "2", wav_tmp],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if not os.path.exists(wav_tmp):
+                return False
+            res = subprocess.run(["paplay", f"--device={sink}", "--volume=22487", wav_tmp],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=pulse_env())
+            return res.returncode == 0
+        except Exception as e:
+            print(f"[TTS Warning] Gagal memutar ke speaker Bluetooth: {e}")
+            return False
+        finally:
+            try:
+                os.remove(wav_tmp)
+            except Exception:
+                pass
+
     def _play_audio_file(self, file_path: str):
         """Putar file audio MP3/WAV langsung ke Colokan AV STB / Speaker Aktif."""
+        if self._play_to_music_sink(file_path):
+            return
         auto_unmute_hardware_audio()
         target_dev = find_active_playback_device()
 
