@@ -47,7 +47,8 @@ class TTSEngine:
         """Mode pamer: putar suara Budi ke speaker musik (Bluetooth). False = pakai speaker STB.
 
         paplay (proses bernama *aplay*, jadi MediaPlayer tetap menunggu suara ini selesai) dengan
-        gain 0,343 = sama dengan mpv --volume=70 pemutar musik, supaya Budi & radio sama keras.
+        --volume=45875 = 70% skala kubik Pulse (≈ -9 dB), sama dengan mpv --volume=70 pemutar
+        musik, supaya Budi & radio sama keras.
         """
         sink = voice_sink(self.music_output)
         if not sink or not (shutil.which("ffmpeg") and shutil.which("paplay")):
@@ -58,7 +59,7 @@ class TTSEngine:
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             if not os.path.exists(wav_tmp):
                 return False
-            res = subprocess.run(["paplay", f"--device={sink}", "--volume=22487", wav_tmp],
+            res = subprocess.run(["paplay", f"--device={sink}", "--volume=45875", wav_tmp],
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=pulse_env())
             return res.returncode == 0
         except Exception as e:
