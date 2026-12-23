@@ -372,3 +372,15 @@ body[data-tab="assistant"] .header-actions a.icon-btn { background: #F8E7B8; col
     .tab-btn { width: 33px; }
     .tab-btn.active, .bottom-nav.many .tab-btn.active { width: 48px; height: 48px; margin: -10px 1px; }
 }
+
+/* ---------- Mengetik perintah: menu bawah disembunyikan, kotak ketik menempel di atas keyboard ---------- */
+html.typing .bottom-nav { display: none; }
+html.typing .composer {
+    position: fixed;
+    left: max(12px, env(safe-area-inset-left));
+    right: max(12px, env(safe-area-inset-right));
+    bottom: max(10px, env(safe-area-inset-bottom));
+    z-index: 70;
+    background: var(--surface);
+    box-shadow: 0 8px 28px rgba(21, 17, 19, 0.22);
+}
