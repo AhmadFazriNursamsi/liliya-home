@@ -2,6 +2,8 @@ from datetime import datetime
 import subprocess
 import os
 
+from core.volume import VOLUME
+
 DAYS_ID = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"]
 MONTHS_ID = [
     "", "Januari", "Februari", "Maret", "April", "Mei", "Juni",
@@ -11,7 +13,7 @@ MONTHS_ID = [
 class SystemControlSkill:
     def __init__(self, config):
         self.config = config
-        self.current_volume = config.get("skills", {}).get("default_volume", 80)
+        self.event_bridge = None
 
     def get_time(self) -> str:
         """Mengambil waktu dan tanggal saat ini dalam bahasa Indonesia."""
@@ -21,22 +23,32 @@ class SystemControlSkill:
         hour = now.strftime("%H:%M")
         return f"Sekarang hari {day_name}, tanggal {now.day} {month_name} {now.year}, pukul {hour} WIB."
 
-    def get_volume(self) -> str:
-        """Mengecek tingkat volume suara speaker saat ini."""
-        return f"Tingkat volume suara speaker saat ini adalah {self.current_volume} persen."
+    def set_event_bridge(self, event_bridge):
+        self.event_bridge = event_bridge
 
-    def set_volume(self, level: int) -> str:
-        """Mengatur tingkat volume suara speaker STB (0 - 100%)."""
-        self.current_volume = max(0, min(100, level))
-        try:
-            # Coba amixer ALSA
-            subprocess.run(["amixer", "set", "Master", f"{self.current_volume}%"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            subprocess.run(["amixer", "set", "PCM", f"{self.current_volume}%"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            # Coba pactl jika menggunakan pulseaudio
-            subprocess.run(["pactl", "set-sink-volume", "@DEFAULT_SINK@", f"{self.current_volume}%"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            return f"Volume speaker telah diatur ke {self.current_volume} persen."
-        except Exception:
-            return f"Volume diatur ke {self.current_volume}%."
+    def get_volume(self) -> str:
+        """Mengecek volume suara Budi dan volume musik/radio saat ini (persen)."""
+        v = VOLUME.all()
+        return f"Volume suara Budi {v['voice']} persen, volume musik dan radio {v['music']} persen."
+
+    def set_volume(self, level: int, target: str) -> str:
+        """Mengatur volume speaker rumah. level 0 - 100. target: "musik" untuk lagu/radio,
+        "budi" untuk suara asisten, "semua" untuk keduanya (pakai ini bila pengguna tidak
+        menyebut yang mana). Untuk "keraskan"/"kecilkan" tanpa angka, cek get_volume dulu
+        lalu ubah sekitar 10."""
+        level = max(0, min(100, int(level)))
+        t = (target or "").lower()
+        if "musik" in t or "lagu" in t or "radio" in t:
+            levels, name = {"music": level}, "musik dan radio"
+        elif "budi" in t or "suara" in t or "asisten" in t:
+            levels, name = {"voice": level}, "suara Budi"
+        else:
+            levels, name = {"voice": level, "music": level}, "suara Budi dan musik"
+        if self.event_bridge:
+            self.event_bridge.apply_volume(**levels)
+        else:
+            VOLUME.set(**levels)
+        return f"Volume {name} sekarang {level} persen."
 
     def get_system_status(self) -> str:
         """Mengecek status STB seperti suhu, IP, dan RAM."""

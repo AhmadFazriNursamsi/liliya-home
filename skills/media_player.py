@@ -1,13 +1,16 @@
 import glob
+import json
 import os
 import re
 import shutil
 import signal
+import socket
 import subprocess
 import threading
 import time
 from core.audio_hw import (find_active_playback_device, auto_unmute_hardware_audio,
                            pulse_env, pulse_sink_available)
+from core.volume import VOLUME
 
 RADIO_STATIONS = {
     "prambors": "https://stream.radiojar.com/7csmg90fuqruv",
@@ -46,6 +49,8 @@ class MediaPlayerSkill:
         self._status = {"state": "idle", "since": 0.0}
         self.cache_dir = "/tmp/stb_assistant_music"
         os.makedirs(self.cache_dir, exist_ok=True)
+        self._ipc_path = os.path.join(self.cache_dir, "mpv.sock")  # ubah volume saat lagu berjalan
+        self._bt_gain = None  # penguat dasar bila musik keluar di speaker Bluetooth, None = kabel
 
     def set_event_bridge(self, event_bridge):
         self.event_bridge = event_bridge
@@ -71,23 +76,36 @@ class MediaPlayerSkill:
     def _start_player(self, file_or_url: str, music: bool = False) -> tuple[subprocess.Popen, str]:
         """Jalankan pemutar. music=True (radio/YouTube) memakai `music_output` bila tersambung."""
         sink = self._music_sink() if music else None
+        if music:
+            self._bt_gain = float(self.config.get("music_gain_db", 6)) if sink else None
         if sink and shutil.which("mpv"):
-            cmd = self._get_player_cmd(file_or_url, pulse_sink=sink)
+            cmd = self._get_player_cmd(file_or_url, pulse_sink=sink, music=True)
             return subprocess.Popen(cmd, env=pulse_env()), "Speaker Bluetooth"
-        return subprocess.Popen(self._get_player_cmd(file_or_url)), "Speaker STB"
+        return subprocess.Popen(self._get_player_cmd(file_or_url, music=music)), "Speaker STB"
 
-    def _get_player_cmd(self, file_or_url: str, pulse_sink: str | None = None) -> list[str]:
+    def apply_volume(self) -> bool:
+        """Terapkan volume musik ke pemutar yang sedang jalan (tanpa mengulang lagu)."""
+        cmd = {"command": ["af", "set", f"lavfi=[{VOLUME.audio_filter('music', self._bt_gain)}]"]}
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+                s.settimeout(1.0)
+                s.connect(self._ipc_path)
+                s.sendall((json.dumps(cmd) + "\n").encode())
+                return b'"success"' in s.recv(4096)
+        except OSError:
+            return False  # tidak ada musik yang jalan; volume dipakai saat lagu berikutnya mulai
+
+    def _get_player_cmd(self, file_or_url: str, pulse_sink: str | None = None, music: bool = False) -> list[str]:
+        """music=True: volume dari slider musik. False (adzan, alarm): volume tetap."""
         target_dev = find_active_playback_device()
         if shutil.which("mpv"):
             output = ["--ao=pulse", f"--audio-device=pulse/{pulse_sink}"] if pulse_sink else \
                      ["--ao=alsa", f"--audio-device=alsa/{target_dev}"]
-            # Speaker Bluetooth diatur volumenya sendiri; 70 (skala kubik mpv, ~-9 dB) terlalu pelan di sana.
-            volume = 100 if pulse_sink else 70
-            if pulse_sink:
-                # Masih kurang keras di speaker BT: kuatkan (skills.music_gain_db), limiter cegah suara pecah
-                gain = float(self.config.get("music_gain_db", 6))
-                if gain > 0:
-                    output.append(f"--af=lavfi=[volume={gain:g}dB,alimiter=limit=0.9:level=disabled]")
+            volume = 70
+            if music:
+                volume = 100  # keras-pelannya diatur penguat + limiter di bawah
+                output += [f"--af=lavfi=[{VOLUME.audio_filter('music', self._bt_gain)}]",
+                           f"--input-ipc-server={self._ipc_path}"]
             return [
                 "mpv",
                 "--no-video",

@@ -8,6 +8,7 @@ from core.web_auth import WebAuth
 from core.remote_tts import BROKER as VOICE_BROKER
 from core.cctv import CCTVManager
 from core.router import RouterManager
+from core.volume import VolumeManager
 from core.push import PushManager
 from core.tapo_control import TapoControlManager
 from core.docs import DocsManager
@@ -42,6 +43,7 @@ class WebServer:
         self.unduh = UnduhManager(config, self.base_dir)
         self.drive_move = DriveMoveManager(config)
         self.radio = RadioManager(lambda: getattr(self.event_bridge, "media_player", None))
+        self.volume = VolumeManager(lambda: self.event_bridge)
         self.server_status = ServerStatusManager(config)
         self.door_lock = DoorLockManager(config, self.base_dir)
         self.door_lock.push = self.push
@@ -96,6 +98,8 @@ class WebServer:
         # Unduh video dari link (TikTok tanpa watermark, YouTube, Instagram, dll.)
         self.unduh.register_routes(self.app)
         self.radio.register_routes(self.app)
+        # Slider volume suara Budi & musik (tab Radio)
+        self.volume.register_routes(self.app)
         # APK Liliya: pindahkan file HP ke Google Drive lewat STB (WiFi rumah saja)
         self.drive_move.register_routes(self.app)
 

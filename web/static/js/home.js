@@ -54,7 +54,7 @@ const BudiHome = (() => {
         if (tab === 'router') Router.show();
         if (tab === 'docs') Docs.show(); else Docs.hide();
         if (tab === 'unduh') Unduh.show(); else Unduh.hide();
-        if (tab === 'radio') Radio.show();
+        if (tab === 'radio') { Radio.show(); Volume.load(); }
         if (tab === 'server') ServerStatus.show(); else ServerStatus.hide();
     }
 
@@ -256,6 +256,8 @@ const BudiHome = (() => {
             replaceDevices(data.devices);
         } else if (data.type === 'now_playing') {
             Radio.nowPlaying(data.title || '');
+        } else if (data.type === 'volume' && data.levels) {
+            Volume.update(data.levels);
         } else if (data.type === 'door_lock' && data.status) {
             DoorLock.update(data.status);
         } else if (data.type === 'smart_home_device_update' && data.device) {
@@ -2375,6 +2377,40 @@ const BudiHome = (() => {
             show: () => load(false),
             nowPlaying: t => { playing = t; if (loaded) render(); }
         };
+    })();
+
+    // ---------- Volume speaker rumah: suara Budi & musik (kartu di tab Radio) ----------
+    const Volume = (() => {
+        const card = document.getElementById('vol-card');
+        const sliders = [...card.querySelectorAll('[data-vol]')];
+        let dragging = null;
+        const label = el => { el.nextElementSibling.textContent = Number(el.value) ? el.value + '%' : 'Bisu'; };
+
+        function update(levels) {
+            sliders.forEach(el => {
+                if (el === dragging || !(el.dataset.vol in levels)) return;
+                el.value = levels[el.dataset.vol];
+                label(el);
+            });
+            card.hidden = false;
+        }
+        async function load() {
+            try { update(await api('/api/volume')); } catch (e) { card.hidden = true; }
+        }
+        sliders.forEach(el => {
+            el.addEventListener('input', () => { dragging = el; label(el); });
+            el.addEventListener('change', async () => {
+                dragging = null;
+                try {
+                    await api('/api/volume', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ [el.dataset.vol]: Number(el.value) })
+                    });
+                } catch (e) { toast(e.message); load(); }
+            });
+        });
+        return { load, update };
     })();
 
     // ---------- Server: layanan & situs web di server rumah (hanya baca) ----------

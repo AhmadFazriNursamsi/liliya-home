@@ -25,6 +25,7 @@ from core.firebase_bridge import FirebaseRealtimeBridge
 from core.tuya_bridge import TuyaCloudBridge
 from core.lamp_schedule import LampSchedule
 
+from core.volume import VOLUME
 from skills.media_player import MediaPlayerSkill
 from skills.weather import WeatherSkill
 from skills.timer_alarm import TimerAlarmSkill
@@ -145,7 +146,16 @@ class EventBridge:
             self.broadcast_now_playing("")
 
     def on_web_set_volume(self, volume: int):
-        self.sys_ctrl.set_volume(volume)
+        self.apply_volume(voice=volume, music=volume)
+
+    def apply_volume(self, **levels) -> dict:
+        """Simpan volume (voice/music), terapkan ke lagu yang sedang jalan, kabari semua aplikasi."""
+        result = VOLUME.set(**levels)
+        if "music" in levels:
+            self.media_player.apply_volume()
+        if self.web_server:
+            self.web_server.broadcast("volume", {"levels": result})
+        return result
 
 def load_config(config_path="config.yaml"):
     if not os.path.exists(config_path):
@@ -224,6 +234,7 @@ def main():
     bridge = EventBridge(gemini, tts, media_player, system_ctrl, audio, smart_home_db, web_server=web_server, stt_engine=stt)
     web_server.event_bridge = bridge
     media_player.set_event_bridge(bridge)
+    system_ctrl.set_event_bridge(bridge)
     prayer_times.set_event_bridge(bridge)
     weather.set_event_bridge(bridge)
     bridge.set_web_server(web_server)

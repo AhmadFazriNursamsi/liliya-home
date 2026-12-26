@@ -16,8 +16,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="/static/css/liliya.css?v=20261214_server1">
-    <link rel="stylesheet" href="/static/css/home.css?v=20261214_server2">
-    <link rel="stylesheet" href="/static/css/rosy.css?v=20261224_ketik">
+    <link rel="stylesheet" href="/static/css/home.css?v=20261226_volume">
+    <link rel="stylesheet" href="/static/css/rosy.css?v=20261226_volume">
 </head>
 <body class="state-idle" data-tab="assistant">
     <div class="hero" aria-hidden="true">
@@ -272,6 +272,13 @@
                     <button class="pill-btn icon" id="btn-radio-refresh" title="Muat ulang" aria-label="Muat ulang"><i class="fa-solid fa-rotate"></i></button>
                 </div>
             </div>
+            <div class="vol-card" id="vol-card" hidden>
+                <div class="vol-head"><i class="fa-solid fa-volume-high"></i> Volume speaker rumah</div>
+                <label class="vol-row"><span>Suara Budi</span>
+                    <input type="range" min="0" max="100" step="5" data-vol="voice" aria-label="Volume suara Budi"><output></output></label>
+                <label class="vol-row"><span>Musik &amp; radio</span>
+                    <input type="range" min="0" max="100" step="5" data-vol="music" aria-label="Volume musik dan radio"><output></output></label>
+            </div>
             <div class="radio-out">
                 <span>Putar di</span>
                 <div class="seg-ctl" id="radio-out" role="radiogroup" aria-label="Putar di">
@@ -406,7 +413,7 @@
         <div class="modal-card"></div>
     </div>
 
-    <script src="/static/js/home.js?v=20261214_server2"></script>
+    <script src="/static/js/home.js?v=20261226_volume"></script>
     <script src="/static/vendor/gsap/gsap.min.js?v=3.15.1"></script>
     <script src="/static/js/mascot.js?v=20261210_3d5"></script>
     <script src="/static/js/tv-nav.js?v=20261030_v2"></script>

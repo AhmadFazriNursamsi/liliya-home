@@ -9,6 +9,7 @@ import edge_tts
 from core.audio_hw import auto_unmute_hardware_audio, find_active_playback_device, pulse_env, voice_sink
 from core.elevenlabs_tts import ElevenLabsTTS
 from core.remote_tts import BROKER, split_for_speech
+from core.volume import VOLUME
 
 class TTSEngine:
     def __init__(self, config):
@@ -48,16 +49,14 @@ class TTSEngine:
         """Mode pamer: putar suara Budi ke speaker musik (Bluetooth). False = pakai speaker STB.
 
         paplay (proses bernama *aplay*, jadi MediaPlayer tetap menunggu suara ini selesai) pada
-        volume penuh, dengan penguat + limiter yang sama seperti musik (skills.music_gain_db),
-        supaya Budi & musik sama keras tanpa suara pecah.
+        volume penuh, dengan penguat (slider volume suara Budi) + limiter supaya tidak pecah.
         """
         sink = voice_sink(self.music_output)
         if not sink or not (shutil.which("ffmpeg") and shutil.which("paplay")):
             return False
         wav_tmp = file_path + ".bt.wav"
         try:
-            gain = self.music_gain_db
-            af = ["-af", f"volume={gain:g}dB,alimiter=limit=0.9:level=disabled"] if gain > 0 else []
+            af = ["-af", VOLUME.audio_filter("voice", self.music_gain_db)]
             subprocess.run(["ffmpeg", "-y", "-i", file_path, *af, "-ar", "44100", "-ac", "2", wav_tmp],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             if not os.path.exists(wav_tmp):
@@ -81,12 +80,12 @@ class TTSEngine:
         auto_unmute_hardware_audio()
         target_dev = find_active_playback_device()
 
-        # 1. Konversi ke WAV 48kHz dengan volume 50% dan putar via aplay
+        # 1. Konversi ke WAV 48kHz dengan volume dari slider suara Budi, lalu putar via aplay
         if shutil.which("ffmpeg") and shutil.which("aplay"):
             try:
                 wav_tmp = file_path + ".wav"
                 subprocess.run(
-                    ["ffmpeg", "-y", "-i", file_path, "-filter:a", "volume=0.50", "-ar", "48000", "-ac", "2", wav_tmp],
+                    ["ffmpeg", "-y", "-i", file_path, "-filter:a", VOLUME.audio_filter("voice"), "-ar", "48000", "-ac", "2", wav_tmp],
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL
                 )
